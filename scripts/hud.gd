@@ -93,9 +93,8 @@ func _build_hud() -> void:
 	var key_color := Color(0.96, 0.84, 0.58)
 	var text_color := Color(0.90, 0.92, 0.90)
 	for row in [
-		["W A S D", "水平移动"],
-		["Space", "上升"],
-		["Ctrl", "下降"],
+		["W / S", "朝鼠标视角方向前进 / 后退"],
+		["A / D", "水平左右平移"],
 		["Shift", "加速"],
 		["鼠标", "转动视角"],
 		["Esc", "释放鼠标"],
