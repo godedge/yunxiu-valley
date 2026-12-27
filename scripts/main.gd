@@ -3,7 +3,7 @@ extends Node3D
 ##
 ## 职责保持单一：
 ## 1. 调用 TerrainGenerator 生成地形网格并挂到 Terrain 节点；
-## 2. 为材质准备运行时生成的无缝噪声贴图；
+## 2. 为材质准备运行时生成的无缝噪声贴图，并绑定可选的地形细节贴图；
 ## 3. 根据 sun_direction 同步太阳与天空着色器；
 ## 4. 根据地形高度摆放初始机位。
 ## 画面风格参数在 world/*.tres 与 shaders/*.gdshader 中，不在本脚本里堆叠。
@@ -37,6 +37,7 @@ var _forest_build_ms := 0
 var _forest_count := 0
 var _min_height := 0.0
 var _max_height := 0.0
+var _texture_report: Dictionary = {}
 
 
 func _ready() -> void:
@@ -49,6 +50,8 @@ func _ready() -> void:
 
 
 ## 生成并挂载地形网格，同时为地形/水面材质注入程序化噪声贴图。
+## 地形材质额外尝试绑定 assets/textures/terrain/ 下的可选细节贴图；
+## 一张都没有时不做任何替换，shader 保持纯程序化材质。
 func _build_terrain() -> void:
 	var stats := _terrain.build_mesh(terrain_resolution)
 	_terrain_build_ms = stats["build_ms"]
@@ -61,6 +64,10 @@ func _build_terrain() -> void:
 		# 无缝灰度噪声：大色斑、中斑驳、小颗粒都由它分尺度采样得到。
 		terrain_material.set_shader_parameter("noise_tex",
 				_make_noise_texture(911, 0.011, false, 512))
+		# 可选细节贴图（当前仓库不带图片 → 0/16，程序化回退）。
+		_texture_report = TerrainTextureBinder.apply(terrain_material)
+		for message in _texture_report["warnings"]:
+			push_warning("[terrain-tex] " + String(message))
 	else:
 		push_warning("Terrain.material_override 不是 ShaderMaterial，地形将使用默认材质。")
 
@@ -132,6 +139,10 @@ func _place_camera() -> void:
 	print("[CloudValley] terrain: %dx%d vertices | elevation %.1f .. %.1f m | build %d ms"
 			% [terrain_resolution, terrain_resolution, _min_height, _max_height, _terrain_build_ms])
 	print("[CloudValley] forest: %d pines | build %d ms" % [_forest_count, _forest_build_ms])
+	var texture_summary := "skipped (terrain material is not a ShaderMaterial)"
+	if not _texture_report.is_empty():
+		texture_summary = TerrainTextureBinder.summarize(_texture_report)
+	print("[CloudValley] terrain detail textures: %s" % texture_summary)
 	print("[CloudValley] startup: %d ms | camera at %s | looking at %s"
 			% [elapsed_ms, _fly_camera.global_position, camera_look_target])
 

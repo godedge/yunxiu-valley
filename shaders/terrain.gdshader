@@ -1,10 +1,26 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-// 程序化地形材质：按海拔、坡度与多尺度噪声混合 草地 / 沙滩 / 岩壁 / 积雪。
-// 不依赖任何外部贴图；noise_tex 是运行时生成的无缝灰度噪声。
+// ============================================================================
+// 云岫谷 · 地形材质 Terrain Material 2.0
+// ----------------------------------------------------------------------------
+// 两层结构：
+//   A. 程序化底色（永远启用，也是贴图缺失时的回退）：按海拔、坡度与多尺度
+//      无缝噪声混合 草地 → 沙滩/湖床 → 岩壁 → 积雪。noise_tex 是运行时生成的
+//      无缝灰度噪声。
+//   B. 可选细节贴图（TerrainTextureBinder 检测 res://assets/textures/terrain/
+//      后通过 <layer>_<kind>_on 开关启用；缺失时开关为 false，不采样、不报错）：
+//      - 地面层 grass / sand / snow：世界 XZ 坐标平铺（网格没有 UV，避免拉伸）
+//      - 岩壁层 rock：Triplanar 三向投影（陡壁不拉伸）
+//      - 贴图提供明度与细节，程序化色归一化后继续提供大尺度色相/渐变
+//      - Normal / Roughness / Height 缺省时用合理默认值（扁法线、标量粗糙度）
+// 贴图命名：<layer>_albedo.png / _normal.png / _roughness.png / _height.png
+// 详见 assets/textures/README.md。
+// ============================================================================
 
 uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+
+// ---------------- 程序化调色板（sRGB） ----------------
 
 uniform vec3 grass_lush : source_color = vec3(0.20, 0.31, 0.14);
 uniform vec3 grass_meadow : source_color = vec3(0.36, 0.43, 0.22);
@@ -21,6 +37,61 @@ uniform float treeline = 252.0;
 uniform float grass_roughness = 0.94;
 uniform float rock_roughness = 0.88;
 uniform float snow_roughness = 0.62;
+
+// ============================================================================
+// Terrain Material 2.0：可选细节贴图接口
+// 每层每类贴图 = 1 个采样器 + 1 个 bool 开关。开关默认 false → 只走程序化分支。
+// 缺失资源时采样器保持未绑定；因为开关为 false，分支内不会执行 texture()。
+// ============================================================================
+// ---- Albedo（sRGB 底色） ----
+uniform bool grass_albedo_on = false;
+uniform sampler2D grass_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool rock_albedo_on = false;
+uniform sampler2D rock_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool sand_albedo_on = false;
+uniform sampler2D sand_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool snow_albedo_on = false;
+uniform sampler2D snow_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+// ---- Normal（切线空间，Godot Y+） ----
+uniform bool grass_normal_on = false;
+uniform sampler2D grass_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool rock_normal_on = false;
+uniform sampler2D rock_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool sand_normal_on = false;
+uniform sampler2D sand_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool snow_normal_on = false;
+uniform sampler2D snow_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+// ---- Roughness（灰度，读 R 通道） ----
+uniform bool grass_roughness_on = false;
+uniform sampler2D grass_roughness_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool rock_roughness_on = false;
+uniform sampler2D rock_roughness_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool sand_roughness_on = false;
+uniform sampler2D sand_roughness_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool snow_roughness_on = false;
+uniform sampler2D snow_roughness_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// ---- Height（灰度，0.5 为中性；用于打散各层掩码的边界） ----
+uniform bool grass_height_on = false;
+uniform sampler2D grass_height_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool rock_height_on = false;
+uniform sampler2D rock_height_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool sand_height_on = false;
+uniform sampler2D sand_height_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool snow_height_on = false;
+uniform sampler2D snow_height_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+
+// ---- 可调参数 ----
+uniform float albedo_texture_strength : hint_range(0.0, 1.0) = 1.0;
+uniform float normal_texture_strength : hint_range(0.0, 2.0) = 1.0;
+uniform float roughness_texture_strength : hint_range(0.0, 1.0) = 0.85;
+uniform float height_edge_strength : hint_range(0.0, 1.0) = 0.5;
+uniform float grass_tile_size = 6.0;
+uniform float rock_tile_size = 14.0;
+uniform float sand_tile_size = 5.0;
+uniform float snow_tile_size = 16.0;
+uniform float rock_triplanar_sharpness : hint_range(1.0, 16.0) = 6.0;
+uniform float detail_second_scale : hint_range(0.05, 1.0) = 0.31;
+uniform float detail_second_mix : hint_range(0.0, 1.0) = 0.35;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
