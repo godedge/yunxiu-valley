@@ -1,6 +1,6 @@
 # 云岫谷 · Cloud Valley
 
-一个用 **Godot 4（GDScript）** 从零程序化搭建的 3D 修仙世界探索原型：群山环抱的山谷、雪峰、松林、湖泊与蓝天，配合自由飞行摄像机，可以从任意高度和角度欣赏山河。地形、植被、天空与水面由代码与着色器生成；**地表已接入 4 张由元宝 AI 生成的写实 Albedo 贴图**（草地 / 岩石 / 沙土 / 积雪，2048×2048 无缝 PNG，见 `assets/textures/README.md`），并预留了 Normal / Roughness / Height 可选接口（缺失时使用默认值），整套贴图开关在贴图缺失时自动回退为纯程序化材质。
+一个用 **Godot 4（GDScript）** 从零程序化搭建的 3D 修仙世界探索原型：群山环抱的山谷、雪峰、松林、湖泊与蓝天，配合自由飞行摄像机，可以从任意高度和角度欣赏山河。地形、植被、天空与水面由代码与着色器生成；**地表已接入 4 张由元宝 AI 生成的写实 Albedo 贴图**（草地 / 岩石 / 沙土 / 积雪，2048×2048 无缝 PNG，见 `assets/textures/README.md`），并保留 Normal / Roughness 可选接口（Height 通道按审查意见暂停）；贴图缺失时自动回退为纯程序化材质。
 
 > 当前阶段只做「第一版可运行的山谷原型」：没有战斗、NPC、任务、境界、多地图或角色模型。这页 README 同时写明了**哪些已经实际验证**、**哪些只是推断或尚未验证**。
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | ![山峰近景](docs/preview-peak.jpg) | ![天空与太阳](docs/preview-sun.jpg) |
 
-*截图由 `tools/capture.gd` 在 1920×1080 的独立 SubViewport 中实际渲染（AMD RX 6600 LE / Vulkan Forward+ / Godot 4.8 stable），均为接入 4 张真实 Albedo 贴图后的当前画面（`4/16 detail maps`）。*
+*截图由 `tools/capture.gd` 在 1920×1080 的独立 SubViewport 中实际渲染（AMD RX 6600 LE / Vulkan Forward+ / Godot 4.8 stable），均为接入 4 张真实 Albedo 贴图 + 雪面调色后的当前画面（`4/12 detail maps`：Albedo 4 张，Normal/Roughness 空，Height 暂停）。*
 
 ---
 
@@ -45,7 +45,7 @@
 "/d/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64_console.exe" --path "C:/Users/Administrator/WorkBuddy/2026-12-27-11-06-17"
 ```
 
-首次启动会程序化生成地形、森林并预热着色器，实测约 **1 秒**进入画面。默认窗口 **1280×720**（可在 `project.godot` 的 `display/window/size/window_width_override`、`window_height_override` 修改；直接拖拽放大或最大化即为 1080p 渲染）。
+首次启动会程序化生成地形、森林并预热着色器，实测约 **1.0 秒**（接入 4 张 2048² Albedo 贴图后约 **1.45 秒**）进入画面。默认窗口 **1280×720**（可在 `project.godot` 的 `display/window/size/window_width_override`、`window_height_override` 修改；直接拖拽放大或最大化即为 1080p 渲染）。
 
 > 不建议用 `--headless` 看画面：无头模式只用于语法/逻辑检查，不渲染场景。
 
@@ -77,7 +77,7 @@
 | **地形** | 2800 m × 2800 m 的单张程序化网格；默认 385×385 顶点（约 14.8 万顶点 / 29.5 万三角形，约 7.29 m 网格间距）；高程范围约 **−28.8 m ~ 575.4 m** |
 | **山谷与湖盆** | 四个圆形湖湾做平滑并集（`smin`）再叠加低频域扭曲，形成有湖湾、半岛的不规则湖岸；湖心平滑下切约 31 m，湖面固定在 `y = 0` |
 | **环绕群山** | 宽缓山脚 `smoothstep` × 方位调制（北高南低，留出南侧观景缺口）× 大尺度隆起噪声 × 域扭曲后的脊状多重分形（Ridged Multifractal）；山脊自然错落，有主峰、垭口与余脉 |
-| **地形材质** | 自写 `terrain.gdshader`（Terrain Material 2.0）：**程序化底色永远启用** —— 按海拔 + 坡度 + 四层噪声混合 草地 / 沙滩 / 湖床 / 岩壁 / 积雪，运行时生成 512² 无缝噪声贴图；其上叠加**可选细节贴图**（`assets/textures/terrain/<layer>_<kind>.png`）—— 草/沙/雪用地表世界 XZ 双尺度平铺 Albedo，岩石用 Triplanar 三向投影 Albedo。**当前仓库已有 4 张 Albedo**（`grass/rock/sand/snow_albedo.png`，元宝 AI 生成 → 无缝化 → 2048²），Normal / Roughness / Height 接口已实现但仓库暂无对应图片（`4/16`，缺失项用默认值）；把 PNG 全部删掉也会自动回退为纯程序化材质 |
+| **地形材质** | 自写 `terrain.gdshader`（Terrain Material 2.0）：**程序化底色永远启用** —— 按海拔 + 坡度 + 四层噪声混合 草地 / 沙滩 / 湖床 / 岩壁 / 积雪，运行时生成 512² 无缝噪声贴图；其上叠加**可选细节贴图**（`assets/textures/terrain/<layer>_<kind>.png`）—— 草/沙/雪用地表世界 XZ 双尺度平铺 Albedo，岩石用 Triplanar 三向投影 Albedo。**当前仓库已有 4 张 Albedo**（`grass/rock/sand/snow_albedo.png`，元宝 AI 生成 → 无缝化 → 2048²）。启用通道为 **4 层 × 3 类 = 12 项**（albedo / normal / roughness），启动日志为 `4/12 detail maps`；只在对应图层权重参与混合时才采样该层贴图。**Height 通道按 PR 审查意见暂停**（shader 保留 `*_height_*` uniform 声明但不读取、binder 不绑定并给 warning），Normal / Roughness 目前无真实贴图、走扁法线 + 标量粗糙度的默认值；把 PNG 全部删掉也会自动回退为纯程序化材质 |
 | **湖泊** | 自写 `water.gdshader`：读取深度纹理计算水深，混合浅水青绿→深水蓝、透明度、菲涅尔天空色、双层动态法线波纹、太阳高光与岸边浪花；`PlaneMesh` 位于 `y=0` |
 | **天空与太阳** | 自写 `sky.gdshader`：三段式蓝天渐变 + 太阳圆盘/光晕 + 静态程序化云；天空辐射贴图只烘焙一次；太阳方向同时驱动 `DirectionalLight3D`，保证可见太阳与投影一致 |
 | **环境光照** | ACES 色调映射、天空环境光、4 级联方向光阴影、克制的 SSAO、轻微辉光、指数雾 + 空气透视、对比度/饱和度调整 |
@@ -99,12 +99,13 @@
 ├─ scripts/
 │  ├─ main.gd                     # 编排：生成地形与森林、注入噪声贴图、绑定可选地表细节贴图、同步太阳/天空、摆放初始机位
 │  ├─ terrain_generator.gd        # 地形数学：高度采样、湖岸 SDF、群山、法线与网格构建（无渲染依赖）
-│  ├─ terrain_texture_binder.gd   # 检测 assets/textures/terrain/ 下的可选细节贴图并注入着色器开关；缺失时静默回退
+│  ├─ terrain_texture_binder.gd   # 检测 assets/textures/terrain/ 下 4 层 × 3 类（albedo/normal/roughness）贴图并注入开关，逐项校验 .import/类型/mipmap；Height 暂停；缺失回退
 │  ├─ forest_builder.gd           # 松树网格 + 选点规则 + MultiMesh 构建
 │  ├─ fly_camera.gd               # 自由飞行摄像机（含鼠标捕获、平滑移动、边界/地面约束）
 │  └─ hud.gd                      # 左上角操作提示 + 居中“鼠标已释放”遮罩
 ├─ shaders/
-│  ├─ terrain.gdshader            # Terrain Material 2.0：程序化底色 + 可选 Albedo/Normal/Roughness/Height 细节贴图
+│  ├─ terrain.gdshader            # Terrain Material 2.0：程序化底色 + 可选 Albedo/Normal/Roughness 细节（按图层权重采样；Height 暂停）
+│  ├─ terrain_normal.gdshaderinc  # 法线切线基 / Triplanar 权重·UV·法线重构（与 tools/test_normals.gdshader 共用）
 │  ├─ water.gdshader              # 深度着色 + 波纹 + 浪花
 │  └─ sky.gdshader                # 渐变天空 + 太阳 + 云
 ├─ assets/textures/               # 地表贴图与预留目录（约定见 assets/textures/README.md）
@@ -121,8 +122,10 @@
 ├─ tools/                         # 开发/验证工具，不参与游戏运行
 │  ├─ build_world.gd              # 重新生成 world/*.tres（改配色、雾、云量、贴图平铺参数后运行）
 │  ├─ capture.gd                  # 1920×1080 多机位离线截图（PNG/JPG；pose 含 initial/high/lake/shore/sun/ridge/peak）
-│  ├─ test_camera.gd              # 真实输入事件驱动摄像机测试（15 项断言）
-│  └─ perf_probe.gd               # 1080p 帧率 / 绘制调用 / 显存探针
+│  ├─ test_camera.gd              # 真实输入事件驱动摄像机测试（15 项断言；须窗口模式，会短暂捕获鼠标）
+│  ├─ test_normals.gd / .gdshader # 法线切线基可复现验证（55 项断言，GPU 渲染读回；不触碰鼠标）
+│  ├─ test_binder.gd              # 贴图绑定器 18 项路径测试（缺 .import / 导入损坏 / 类型错误 / Height 暂停等）
+│  └─ perf_probe.gd               # 1080p 帧率 / 绘制调用 / 显存探针（不捕获鼠标）
 ├─ docs/                          # README 预览图（由 capture.gd 实际渲染）
 └─ README.md
 ```
@@ -141,8 +144,8 @@
 | 飞行速度、鼠标灵敏度、边界 | `fly_camera.gd` 的导出变量（也可在编辑器中选中 `FlyCamera` 调整） |
 | 松树数量、分布、大小 | `forest_builder.gd` 顶部 `TREE_COUNT_TARGET`、`SPAWN_ELLIPSE_RADIUS` 等常量 |
 | 草地/岩石/积雪颜色与雪线 | 改 `tools/build_world.gd` 后重跑，或直接改 `world/terrain_material.tres` 的着色器参数 |
-| 接入/替换地表贴图 | 4 张 Albedo 已在 `assets/textures/terrain/`；替换或新增（Normal/Roughness/Height 也按 `<layer>_<kind>.png` 命名）后运行 `godot --headless --path . --import` 并在导入后确认 `mipmaps/generate=true`（或手动改 `.import`），下次启动自动绑定对应开关 |
-| 贴图平铺尺度 / 混合强度 / 细节强度 | `terrain_material.tres` 中的 `grass_tile_size`(6 m)、`rock_tile_size`(14 m)、`sand_tile_size`(5 m)、`snow_tile_size`(16 m)、`detail_second_scale`(0.31)、`detail_second_mix`(0.35)、`albedo_texture_strength`(1.0)、`detail_tint_strength`(0.5)、`normal_texture_strength`(1.0)、`roughness_texture_strength`(0.85)、`height_edge_strength`(0.5)、`rock_triplanar_sharpness`(6.0)；改 `build_world.gd` 后重跑或直接改 tres |
+| 接入/替换地表贴图 | 4 张 Albedo 已在 `assets/textures/terrain/`；替换或新增（Normal / Roughness 也按 `<layer>_<kind>.png` 命名；Height 已暂停、放入也会被 binder 忽略并 warning）后运行 `godot --headless --path . --import` 并在导入后确认 `mipmaps/generate=true`（或手动改 `.import`），下次启动自动绑定对应开关 |
+| 贴图平铺尺度 / 混合强度 / 细节强度 | `terrain_material.tres` 中的 `grass_tile_size`(6 m)、`rock_tile_size`(14 m)、`sand_tile_size`(5 m)、`snow_tile_size`(12 m)、`detail_second_scale`(0.31)、`detail_second_mix`(0.35)、`albedo_texture_strength`(1.0)、`detail_tint_strength`(0.5)、`normal_texture_strength`(1.0)、`roughness_texture_strength`(0.85)、`snow_roughness`(0.80)、`rock_triplanar_sharpness`(6.0)；`height_edge_strength`(0.5) 仅保留占位、当前 shader 不读取；改 `build_world.gd` 后重跑或直接改 tres |
 | 贴图颜色偏亮/偏暗/偏色 | 每层一个乘色参数 `grass_albedo_tint` / `rock_albedo_tint` / `sand_albedo_tint` / `snow_albedo_tint`（默认全为白色 `(1,1,1)`，即原汁原味保留元宝贴图的鲜艳色彩；压暗或去饱和时再调小） |
 | 开关某类贴图 | 删除/重命名对应 PNG 即可（binder 按「层 × 类」逐个检测）；也可直接把 `terrain_material.tres` 里对应 `<layer>_<kind>_on` 设为 `false` |
 | 雾、曝光、色调映射、云量 | `world/environment.tres` / `world/sky_material.tres`，或改 `build_world.gd` 后重跑 |
@@ -161,8 +164,8 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 ### 5.1 语法与加载
 
-- `godot --headless --path . --import`：成功，无脚本/资源错误（含 `TerrainTextureBinder` 全局类注册与 4 张 2048² Albedo 的导入）。
-- 对 10 个 `.gd` 文件逐个执行 `godot --headless --path . --check-only --script res://<file>`：全部退出码 0，无 Parse Error。
+- `godot --headless --path . --import`：成功，无脚本/资源错误（含 `TerrainTextureBinder` 全局类注册、4 张 2048² Albedo 的导入，以及新增的 `terrain_normal.gdshaderinc` / `test_normals` / `test_binder` 资源注册）。
+- 对 12 个 `.gd` 文件（`scripts/` 6 个 + `tools/` 6 个）逐个执行 `godot --headless --path . --check-only --script res://<file>`：全部退出码 0，无 Parse Error。
 - 正常入口 `godot --path . --quit-after 120`（真实窗口、Vulkan Forward+，接入 4 张真实贴图后）：退出码 0，无 ERROR/WARNING，无粉色材质/缺失资源。
 - 贴图删除回退验证：`assets/textures/terrain/` 只有 `.gitkeep` 时同样退出码 0、画面与初始基线一致（见 5.3）。
 - 无头冒烟 `godot --headless --path . --quit-after 5`：退出码 0，无 ERROR/WARNING。
@@ -172,21 +175,22 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 ```text
 [CloudValley] terrain: 385x385 vertices | elevation -28.8 .. 575.4 m | build 825–904 ms
 [CloudValley] forest: 5200 pines | build 132–135 ms
-[CloudValley] terrain detail textures: 4/16 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)
-[CloudValley] startup: 965–1042 ms（无贴图） / ~1479 ms（4 张 2048² Lossless 贴图）| camera at (55.0, 150.0, 600.0) | looking at (0.0, 35.0, -25.0)
+[CloudValley] terrain detail textures: 4/12 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)
+[CloudValley] startup: 991–1042 ms（无贴图） / ~1449 ms（4 张 2048² Lossless 贴图）| camera at (55.0, 150.0, 600.0) | looking at (0.0, 35.0, -25.0)
 ```
 
 ### 5.2 画面（实际渲染并人工查看）
 
-通过 `tools/capture.gd` 在 1920×1080、MSAA 2x + FXAA 下渲染主场景多个机位并逐张查看（**当前为接入 4 张元宝 Albedo 贴图后的画面，`4/16 detail maps`**）：
+通过 `tools/capture.gd` 在 1920×1080、MSAA 2x + FXAA 下渲染主场景多个机位并逐张查看（**当前为接入 4 张元宝 Albedo 贴图 + 雪面调色后的画面，`4/12 detail maps`**）：
 
-- **初始机位**：草地呈现真实细碎的草叶纹理与鲜亮浓绿，湖岸是真实的细沙卵石，环绕雪峰的岩壁带岩石纹理，HUD 正常显示、无缺字/黑屏/材质丢失。见 `docs/preview.jpg`。
+- **初始机位**：草地呈现真实细碎的草叶纹理与鲜亮浓绿，湖岸是真实的细沙卵石，环绕雪峰的岩壁带岩石纹理，雪线不再是「一刀切」的光滑白帽，而是被多频噪声打散、沿沟谷/缓坡参差分布；HUD 正常显示、无缺字/黑屏/材质丢失。见 `docs/preview.jpg`。
 - **湖岸近景**：近景沙滩为真实沙粒与卵石贴图（细尺度 + 大尺度两层混合），远处才是纯色过渡；水面渐变/波纹/浪花正常。见 `docs/preview-shore.jpg`。
-- **山峰近景**（`--pose=peak`）：贴近 `(-250, -950)` 高 457.5 m 的陡峰东南侧，岩壁是 Triplanar 投影的真实花岗岩质感（不拉伸），雪线过渡连续。见 `docs/preview-peak.jpg`。
+- **山峰近景**（`--pose=peak`）：贴近 `(-250, -950)` 高 457.5 m 的陡峰东南侧，岩壁是 Triplanar 投影的真实花岗岩质感（不拉伸）；积雪覆盖范围比之前明显加宽（坡度阈值由「仅最平山顶」放宽到 0.58–0.94，并用噪声扰动坡度与雪线高度），雪面按漂移噪声在冷蓝白与暖白间变化。见 `docs/preview-peak.jpg`。
 - **天空机位**：太阳圆盘、光晕、蓝天渐变与程序化云正常。见 `docs/preview-sun.jpg`。
 - **无贴图回退画面**（贴图全部移走时）：与本 README 上一版截图一致，程序化草地/沙滩/岩壁/积雪照常显示。
 - **高空俯视/其他机位**（仅本地检查，未全部提交）：能够看到完整的山谷、松林分布、环山轮廓与地图边界；山体轮廓连续、无破面/反向剔除。
 - 基线阶段通过截图实测发现并修复的问题：地形三角形绕序反了导致地表被背面剔除、鼠标灵敏度被 `canvas_items` 拉伸额外放大 1.5 倍、树冠颜色过亮、雪线过低/岩石条纹过重等。
+- 雪面调色的局限（如实记录）：加了强噪声后，远景雪坡上能看出沿高度/噪声走向的冷蓝白条带感，比之前「光滑白帽」更接近自然积雪，但仍是风格化近似，未达到真实雪面颗粒级观感；若继续迭代应在雪贴图本身与噪声尺度上做。
 
 ### 5.3 贴图验证（真实贴图 + 临时合成贴图）
 
@@ -196,24 +200,27 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 | --- | --- |
 | 来源与处理 | 元宝（`mcp__doubao-painter__paint`）批量生成 4 组 × 4 张 1536² 原图，每组挑 1 张（草地 b1-1、岩石 b2-3、沙 b3-1、雪 b4-1），均无水印；因 AI 原图不满足四方连续，做了 cross-fade 无缝化（裁剪 108 px 混合带后 1428²）再 Lanczos 放大到 2048²，输出 PNG；无缝化后「首尾行/列差异 ÷ 内部相邻像素差异」= 草地 0.97 / 岩石 0.99 / 沙 0.94 / 雪 0.88（处理前 2.x，≈1 表示接缝已和普通相邻像素无区别） |
 | 导入 | Lossless（`compress/mode=0`）、`mipmaps/generate=true`、`detect_3d/compress_to=0`（均在 `.import` 中提交）；4 张 PNG 合计约 31.6 MB |
-| 绑定 | 启动日志 `4/16 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)`，真实窗口 / 四张截图全部无 shader 报错或 warning |
-| 真实贴图下的观感调校 | 保持元宝原图的鲜亮色彩：`grass/rock/sand/snow_albedo_tint` = `(1,1,1)`、`detail_tint_strength=0.5`、`albedo_texture_strength=1.0`；草地 6 m、岩石 14 m、沙 5 m、雪 16 m 平铺 |
-| 未提供的 12 张 | Normal / Roughness / Height 仍为 0/12：shader 走扁法线 + 标量粗糙度 + 无高度扰动分支（默认值） |
+| 绑定 | 启动日志 `4/12 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)`，真实窗口 / 四张截图全部无 shader 报错或 warning |
+| 真实贴图下的观感调校 | 保持元宝原图的鲜亮色彩：`grass/rock/sand/snow_albedo_tint` = `(1,1,1)`、`detail_tint_strength=0.5`、`albedo_texture_strength=1.0`；草地 6 m、岩石 14 m、沙 5 m、**雪 12 m** 平铺 |
+| 雪面观感调色（`6727d15` 之后的未提交改动，随本次提交入库） | ① 雪线不再只看海拔：`snow_alt = h + 三频噪声抖动 (±23/+9/+14 m)`，过渡带 `smoothstep(snow_line-30, snow_line+45)`；② 坡度阈值由 `smoothstep(0.48, 0.78, slope+细噪声)` 放宽为 `1 - smoothstep(0.58, 0.94, slope + 中/细/斑驳噪声)`；③ 加 `snow_break` 噪声掩码（最强降雪覆盖 ~64%–100%）；④ 雪贴图按漂移噪声在冷蓝白 `(0.78,0.82,0.90)` 与暖白 `(0.94,0.95,0.97)` 间变化；⑤ `snow_roughness 0.62→0.80`、`snow_tile_size 16→12 m`；⑥ `SPECULAR` 改为 `mix(0.22, 0.32, snow_mask)`（原固定 0.40），减少雪面塑料高光。统计：旧阈值下 `h>260` 的 1186 个采样点里 `slope>0.8` 占 379（雪几乎只留在山尖），平均 `snow_mask` 仅 0.0065 vs `rock_mask` 0.1767 |
+| 未提供的 8 张 | Normal / Roughness 仍为 0/8：shader 走扁法线 + 标量粗糙度分支（默认值） |
+| Height 4 张 | 按 PR 审查意见**暂停**：binder 不绑定、`*_height_*_on=false`；即使放入 `*_height.png` 也只会产生 warning 并被忽略，shader 保留 uniform 声明但不读取 |
 
-**B. 临时合成贴图（早期阶段验证 16/16 分支用，未提交、已删除）**
+**B. 临时合成贴图（本地验证分支用，未提交、已删除）**
 
-| 检查 | 结果 |
-| --- | --- |
-| binder 检测与绑定 | 16/16 全部绑定，无 shader 编译/运行报错，无粉屏/黑块 |
-| Godot 4.8 默认 PNG 导入 | 默认 `mipmaps/generate=false` → binder 的 warning 如实报出；改为 `mipmaps/generate=true` 重新导入后 warning 消失 |
-| 仅 Albedo vs Albedo+Normal（像素对比） | 平均绝对差 0.0063 / 通道，23.96% 像素明显变化 → Normal 分支确有作用 |
-| 仅 Albedo vs 16 张全开 | 平均绝对差 0.0067 / 通道，25.60% 像素明显变化 → Roughness/Height 分支亦有实际效果 |
+| 轮次 | 检查 | 结果 |
+| --- | --- | --- |
+| 旧版 `4878899`（16/16 分支，Height 尚未暂停） | binder 检测与绑定 | 16/16 全部绑定，无 shader 编译/运行报错，无粉屏/黑块 |
+| 旧版 `4878899` | Godot 4.8 默认 PNG 导入 | 默认 `mipmaps/generate=false` → binder 的 warning 如实报出；改为 `mipmaps/generate=true` 重新导入后 warning 消失 |
+| 旧版 `4878899` | 仅 Albedo vs Albedo+Normal（像素对比） | 平均绝对差 0.0063 / 通道，23.96% 像素明显变化 → 当时 Normal 分支确有作用（**该版法线重建已被 `6727d15` 替换，数值仅作历史记录**） |
+| 旧版 `4878899` | 仅 Albedo vs 16 张全开（像素对比） | 平均绝对差 0.0067 / 通道，25.60% 像素明显变化 |
+| 修复后 `6727d15`（12/12：4 张真实 Albedo + 8 张临时 512² 合成 Normal/Roughness） | binder 绑定 + 实机渲染 + 性能探针 | 12/12 全部绑定并正常渲染（见 5.6 性能表），无 shader 编译/运行报错；**该轮之后 8 张合成图已删除** |
 
-> 说明：B 的临时合成图是明亮饱和的合成纹理，仅用于验证分支；其数据不代表真实贴图观感，且在 git 历史里不存在。
+> 说明：B 的临时合成图是明亮饱和的合成纹理，仅用于验证分支/量级；其数据不代表真实贴图观感，且在 git 历史里不存在。新切线基的正确性不靠合成贴图肉眼判断，而由 `tools/test_normals.gd` 的 55 项数值断言锁定（见 5.5）。
 
 ### 5.4 自由摄像机交互
 
-运行 `godot --path . --script tools/test_camera.gd`，通过真实输入事件管线（`Input.parse_input_event` + 引擎主循环）验证，**15 项全部 PASS**（Terrain Material 2.0 + 4 张真实贴图接入后的最终代码上复测通过）：
+运行 `godot --path . --script tools/test_camera.gd`（**须窗口模式，会短暂捕获鼠标约 12 秒**，结束时恢复为 VISIBLE），通过真实输入事件管线（`Input.parse_input_event` + 引擎主循环）验证，**15 项全部 PASS**（在 `4878899` 飞行操作改造提交上实测；此后 `6727d15` 与本次雪景提交只改地形着色器 / 绑定器 / 文档，没有触碰 `fly_camera.gd` 与 `hud.gd`，故未重跑以免再次抢鼠标）：
 
 | 测试项 | 实测结果 |
 | --- | --- |
@@ -230,34 +237,71 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 | 湖心上方低头按 Shift+W 俯冲 | 停在 `y = 1.800 m`（湖面 + 1.8 m 安全距），逐帧最小余量 −0.000 m，不穿透水面 |
 | 山坡上方低头按 Shift+W 俯冲 | 停在 `y = 34.259 m`（地形 32.46 + 1.8），逐帧最小余量 −0.000 m，不穿透地形 |
 
-### 5.5 1080p 性能
+### 5.5 评审修复专项验证（法线切线基 / 贴图绑定器）
 
-运行 `godot --path . --script tools/perf_probe.gd`（1920×1080 窗口，关闭垂直同步，采样 3 秒，预热 2 秒；同一台机器：Ryzen 5 5600 / RX 6600 LE 8 GB / 32 GB / Godot 4.8 / Forward+）：
+针对 PR #2 讨论区 GPT 的两条留言（约束 + P0/P1 修复要求），`6727d15` 做了以下整改并补了可复现测试：
+
+**A. 法线切线基重构（P0）**
+
+旧实现把 Triplanar 法线直接按世界轴拼装、地面法线没有从基向量重建，切线手性（T×B=N）与贴图 UV 方向未对齐。重构为 `shaders/terrain_normal.gdshaderinc` 单一来源：
+
+- 地面：`T = +X 在切平面的正交投影`（退化退到 +Z），`B = N×T`，`ground_tangent_normal(tn, N, strength)` 重建世界法线。
+- Triplanar 六个面各有一张固定基（如 `+Y`: uv(x,z) T=+X B=−Z N=+Y；`+Z`: uv(x,−y) T=+X B=+Y N=+Z …），负向面通过 `s = sign(n)` 同时镜像 UV 的 V 与重建法线，保证取样 UV 与法线重建共用同一个 `s`。
+- `terrain.gdshader` 与测试着色器都 `#include` 同一份实现，不再各写一份。
+
+运行 `godot --path . --script tools/test_normals.gd`（真实 Vulkan 渲染 → `SubViewport` 读回像素 → 与 GDScript 独立按表计算的期望值比对；不捕获鼠标）：**55 passed, 0 failed → ALL PASS**。覆盖：
+
+| 类别 | 项数 | 内容 |
+| --- | --- | --- |
+| 基表自检 | 6 | 6 个 Triplanar 面与地面基均满足 T·B=T·N=B·N=0、T×B=N（右手系） |
+| 地面 `ground_tangent_normal` | 12 | 含 +Y 斜面、斜坡、竖直退化面，输入 `(0.6,0,0.8)` 常数切线法线 + 渐变贴图 |
+| Triplanar 六面 × 4 组切线法线 | 24 | 逐面核对重建结果与解析期望 |
+| 贴图路径（采样→重建） | 7 | 16×16 渐变贴图与 4×4 常数贴图经 `texture()` 采样后的实际输出 |
+| 三面取样 UV | 6 | 逐面核对采样坐标（含 `s` 镜像方向） |
+| `VIEW_MATRIX` 视图空间转换 | 1 | 相机平移 + 俯仰/滚转 11° 下 `normalize((VIEW_MATRIX*vec4(n,0)).xyz)` |
+
+角度容差 `1.6°`、分量容差 `0.03`（8bit sRGB 量化导致约 0.1–0.6° 误差），实测最大角度误差 ≤ **0.6°**。
+
+**B. 贴图绑定器加固（P1 一/三/四）**
+
+运行 `godot --headless --path . --script tools/test_binder.gd`：**18 passed, 0 failed**。覆盖：真实目录 `4/12` 绑定与 4 个 `*_on` 开关；`validate_texture` 4 例（null / 非 Texture2D / 尺寸无效 / 正常）；`import_issue` 4 例（读取失败 / 非 texture importer / 缺 mipmap 字段 / mipmap=false）；空目录 → 全部关闭；缺 `.import` → 跳过 + warning；`.import` 指向不存在的 `.ctex` → 预检提前拦截（warning「导入资源缺失」，不再让 `ResourceLoader.load` 打出引擎 ERROR）；`.import` 损坏 → warning；目录里放 `*_height.png` → warning「Height 通道已暂停，已忽略且不绑定」且不产生 `_on=true`。
+
+**C. 按图层权重门控采样（P1 二）**
+
+`terrain.gdshader` 原先每层无条件采样所有已启用贴图；现在先算全部混合权重（`w_snow / w_rock / w_grass / w_sand`，`moss_mix` 按海拔），仅在 `w > LAYER_EPS(0.004)` 时才进入采样分支（Albedo / Normal / Roughness 各自独立门控；`moss_mix > 0` 时额外保留岩石 Albedo）。在开局视角（雪线以上占画面小部分、大部分是草/岩/沙/水）即体现为约 +11% 帧率，详见 5.6。
+
+**D. Height 通道暂停（P1）**
+
+`terrain.gdshader` 删除 `edge_jitter` 及相关读取；`TerrainTextureBinder.SUSPENDED_KINDS = ["height"]`，`expected_count() = 12`；`build_world.gd` 强制 `*_height_*_on=false`；`terrain_material.tres` 保留 uniform 仅作接口占位。
+
+### 5.6 1080p 性能
+
+运行 `godot --path . --script tools/perf_probe.gd`（1920×1080 窗口，关闭垂直同步，采样 3 秒，预热 2 秒；**不捕获鼠标**；同一台机器：Ryzen 5 5600 / RX 6600 LE 8 GB / 32 GB / Godot 4.8 / Forward+；旧提交用 `git worktree` 检出后原样复测）：
 
 | 状态 | 初始机位（湖面 + 北侧群山 + 前景森林） | 高空俯视（几乎全部地形与 5200 棵树） |
 | --- | --- | --- |
-| **基线** `a4017c4`（改造前，进程内实测一次） | **181.2 fps**（avg 5.52 ms，p95 7.01，p99 7.96） | **199.4 fps**（avg 5.01 ms，p95 8.24，p99 9.59） |
-| 改造后 · 无贴图（0/16，贴图全部移走时的回退；两次复测） | 181.7 / 183.1 fps（avg 5.50 / 5.46 ms，p95 6.69 / 7.74，p99 7.10 / 9.01） | 179.2 / 175.9 fps（avg 5.58 / 5.69 ms，p95 6.78 / 7.78，p99 7.05 / 8.91） |
-| **改造后 · 4 张真实 2048² Albedo（`4/16`，本仓库当前状态）** | **150.2 fps**（avg 6.66 ms，p95 8.12，p99 8.79） | **151.7 fps**（avg 6.59 ms，p95 8.08，p99 8.56） |
-| 改造后 · 仅 4 张合成 Albedo（**临时** 512² 测试图，未提交，仅量级参考） | 151.5 fps（avg 6.60 ms，p95 8.24，p99 9.24） | 151.6 fps（avg 6.59 ms，p95 8.44，p99 9.73） |
-| 改造后 · 16 张全开（**临时** 512² 合成图，Normal/Roughness/Height 开启时的上限参考） | 158.8 fps（avg 6.30 ms，p95 14.35，p99 16.63） | 77.9 fps（avg 12.83 ms，p95 14.53，p99 15.44） |
+| **基线** `a4017c4`（改造前，worktree 复测） | **179.5 fps**（avg 5.57 ms，p95 7.27，p99 8.31） | **179.4 fps** |
+| 修复前 `4878899`（4 张真实 2048² Albedo，每层无条件采样，`4/16`，worktree 复测） | **147.3 fps**（avg 6.79 ms，p95 8.74，p99 10.11） | **151.4 fps**（avg 6.60 ms） |
+| **修复后 `6727d15` · 4 张真实 2048² Albedo（按权重门控采样，`4/12`，本仓库当前状态）** | **163.0 fps**（avg 6.13 ms，p95 7.85，p99 9.15） | **164.9 fps**（avg 6.07 ms，p95 7.77，p99 8.78） |
+| 修复后 · 无贴图（4 张 PNG 临时移走，`0/12 → procedural fallback`） | **171.0 fps**（avg 5.85 ms） | **172.2 fps** |
+| 修复后 · 12/12 全通道（4 张真实 Albedo + 8 张**临时** 512² 合成 Normal/Roughness，跑完已删） | 129.9 fps（avg 7.70 ms，p95 9.36，p99 10.17） | 132.0 fps（avg 7.58 ms） |
 
-- 三种状态下 draw calls 均为 **27**、primitives 均为 **2,411,136** → 森林 MultiMesh 与其他模块的渲染统计未变。
-- 显存（RenderingServer 报告）：无贴图 **290.4 MB**；4 张真实 2048² Lossless Albedo **403.9 MB**（+113.5 MB，含 4×21 MB 贴图与 mipmap 及导入/驱动开销）。
-- 启动耗时：无贴图约 0.97–1.04 s；4 张 2048² Lossless 贴图约 **1.48 s**（+约 0.5 s，同步加载 4 张 PNG 纹理）。
-- **无贴图路径**与基线持平（181.2 → 181.7/183.1 fps；高空俯视 175.9–199.4 fps 的波动来自该机位全屏覆盖地形时 GPU 负载对时钟/温度的敏感性）。
-- **真实 4 张贴图**下初始机位 150.2 fps、高空俯视 151.7 fps，均远高于 60 fps；比无贴图下降约 25–30 fps，来自草/沙/雪各 2 次 + 岩石 3 次 Triplanar 采样与双层混合。
-- **16 张全开**的 77.9 fps 是 Normal/Roughness/Height 全部开启且贴图全开时的最重参考（临时 512² 合成图）；真实贴图目前只有 Albedo 4 张，对应 150 fps 档。
+- **门控收益**：修复后相对修复前初始机位 **+15.7 fps（+10.7%）**、高空 **+13.5 fps（+8.9%）**，两项均为同机位、同贴图、同参数的 A/B。
+- 显存（RenderingServer 报告）：基线 290.4 MB；4 张真实 2048² Lossless Albedo **403.9 MB**（+113.5 MB，含 4×21 MB 贴图与 mipmap 及导入/驱动开销）；12/12 全通道 414.9 MB；无贴图 290.4 MB。
+- 启动耗时：基线 991 ms；4 张 2048² Lossless 贴图 **1449 ms**（+约 0.46 s，同步加载 4 张 PNG 纹理）。
+- 绘制统计：基线 draw calls 27 / primitives 2,411,136；修复后 draw calls 25 / primitives 2,411,142（均为同一场景，差异来自 Godot 合并批次统计口径，未改森林 MultiMesh）。
+- **无贴图路径比基线低约 8 fps**（179.5 → 171.0，约 −4.7%）：未进一步定位，推测来自重构后 shader 分支/权重预计算的固定开销或当次运行的时钟波动；即使如此仍远高于 60 fps。
+- **12/12 全通道 129.9 / 132.0 fps** 是 Normal + Roughness 全部开启时的最重参考（Normal/Roughness 为临时 512² 合成图，**Height 已暂停不计入**）；真实贴图目前只有 4 张 Albedo，对应 163.0 / 164.9 fps 档。该 12/12 数据不能与旧版「16 张全开 77.9 fps」直接比较（旧版含 Height 且无门控、机位不同）。
 
-### 5.6 已验证 vs 仅推断/未验证
+### 5.7 已验证 vs 仅推断/未验证
 
 | 类别 | 内容 |
 | --- | --- |
-| ✅ **已实际验证** | Godot 4.8 下的导入、10 个脚本解析、真实窗口启动；4 张真实 2048² Albedo（元宝生成 + 无缝化）在游戏中的实际渲染画面（initial / shore / peak / sun 四机位逐张查看）；无贴图回退（0/16，无报错无粉屏，画面与基线一致）；15 项摄像机输入/边界行为复测；1080p 帧率对比基线（真实贴图 150.2 / 151.7 fps，显存 403.9 MB，启动 ~1.48 s）；贴图绑定、`.import` mipmap 检查与 warning（含 16/16 合成贴图与只开 4 张 Albedo 两种情况）；Normal / Roughness / Height 分支的像素级效果（合成贴图） |
-| ⚠️ **未验证** | Normal / Roughness / Height 的**真实贴图**（当前仓库没有这 12 张图）：仅用合成贴图确认分支可编译、有效果，真实法线贴图的凹凸朝向（绿通道方向）与粗糙度/高度观感未核对；贴图平铺尺度（6/14/5/16 m）只在当前四机位看过，未穷举所有近景 |
-| ⚠️ **推断（有据）** | 「普通中端电脑 1080p」目标：本机 RX 6600 LE 上 150–152 fps（4 张真实贴图），按此推断中端独显/较新的核显应能维持 60 fps 左右，但**没有**在真正的“普通中端电脑”上实测；也没有测试 60 Hz 垂直同步/全屏下的长期稳定性 |
-| ⚠️ **仅理论兼容** | Godot 4.0–4.7：代码只用 Godot 4 语法并避开 4.8 专有接口，但未在这些版本实测（含 `bool` uniform、sampler 函数参数、16+ 采样器是否在各版本/渲染后端一致编译）；只有 4.8 Forward+ 实测过；其他 Windows 版本、非 Windows 系统未测试 |
-| ❌ **未做/未验证** | 独立 `.exe` 导出、4K/超宽屏、持久化运行数小时、真实玩家键鼠手感、多显示器、远程桌面、窗口失焦后的鼠标捕获恢复；16 张全开时的真实 2048² 帧率（只用 512² 合成图量过 77.9 fps 量级） |
+| ✅ **已实际验证** | Godot 4.8 下的导入、12 个脚本解析、真实窗口启动；4 张真实 2048² Albedo（元宝生成 + 无缝化）在游戏中的实际渲染画面（initial / shore / peak / sun 四机位逐张查看，含本次雪面调色）；无贴图回退（0/12，无报错无粉屏）；15 项摄像机输入/边界行为（`4878899` 上实测，之后未改相机代码）；`test_normals.gd` 55/55（法线切线基、六面 UV、VIEW_MATRIX）；`test_binder.gd` 18/18（缺 `.import`、导入缺失/损坏、类型错误、Height 暂停等）；1080p 帧率 A/B（基线 179.5 / 修复前 147.3 / 修复后 163.0 / 无贴图 171.0 / 12/12 合成 129.9 fps，显存 403.9 MB，启动 1449 ms）；贴图绑定、`.import` mipmap 检查与 warning（4/12 真实 Albedo、0/12 空目录、12/12 合成、Height 文件被忽略） |
+| ⚠️ **未验证** | Normal / Roughness 的**真实贴图**（当前仓库没有这 8 张图）：切线基与采样方向已由 55 项数值断言覆盖，但没有用真实法线贴图看过实际受光观感（如凹凸朝向是否顺眼、`normal_texture_strength=1.0` 是否过强）；Roughness 真实贴图的观感同样未核对；贴图平铺尺度（6/14/5/12 m）只在当前四机位看过，未穷举所有近景；雪面调色后未重跑 `test_camera.gd`（相机代码未变，仅未重跑） |
+| ⚠️ **推断（有据）** | 「普通中端电脑 1080p」目标：本机 RX 6600 LE 上 163–165 fps（4 张真实贴图），按此推断中端独显/较新的核显应能维持 60 fps 左右，但**没有**在真正的“普通中端电脑”上实测；也没有测试 60 Hz 垂直同步/全屏下的长期稳定性 |
+| ⚠️ **仅理论兼容** | Godot 4.0–4.7：代码只用 Godot 4 语法并避开 4.8 专有接口，但未在这些版本实测（含 `bool` uniform、sampler 函数参数、`#include` 相对/绝对路径、16+ 采样器是否在各版本/渲染后端一致编译）；只有 4.8 Forward+ 实测过；其他 Windows 版本、非 Windows 系统未测试 |
+| ❌ **未做/未验证** | 独立 `.exe` 导出、4K/超宽屏、持久化运行数小时、真实玩家键鼠手感、多显示器、远程桌面、窗口失焦后的鼠标捕获恢复；Normal / Roughness 真实 2048² 贴图全开时的帧率（只用 512² 合成图量过 129.9 fps 量级）；雪面观感的用户最终确认 |
 
 ---
 
@@ -270,10 +314,11 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 **场景与渲染**
 
 - 这是**风格化**自然景观（低面数松树、程序化色块、喀斯特式陡峭山峰），不是照片级写实；默认网格约 7.29 m，极近处能看到沙滩边缘与树冠的多边形感。
-- **地表贴图为 AI 生成 + 后处理**：4 张 Albedo 由元宝（混元）文生图得到 1536² 原图，经 cross-fade 无缝化 + Lanczos 放大到 2048²（详见 `assets/textures/README.md` 与 5.3）；细节只在近景可见，远景由 mipmap 呈现平均色；目前没有 Normal / Roughness / Height 贴图，对应接口使用默认值。
+- **地表贴图为 AI 生成 + 后处理**：4 张 Albedo 由元宝（混元）文生图得到 1536² 原图，经 cross-fade 无缝化 + Lanczos 放大到 2048²（详见 `assets/textures/README.md` 与 5.3）；细节只在近景可见，远景由 mipmap 呈现平均色；目前没有 Normal / Roughness 真实贴图（走扁法线 + 标量粗糙度默认值），Height 通道按审查意见暂停。
+- **积雪仍是风格化近似**：雪线已改为「高度 + 三频噪声 + 放宽后的坡度阈值 + 斑驳掩码」，雪面按漂移噪声在冷蓝白/暖白间变化（`snow_roughness 0.80`、`snow_tile_size 12 m`），不再是「光滑白山尖」；但远景雪坡仍可见沿噪声走向的冷蓝白条带，达不到真实雪面的颗粒与风蚀质感，这是当前着色器噪声尺度 + 单张雪贴图决定的上限，后续如需更真需要重做雪面噪声/增加位移或第二层细节。
 - 贴图导入注意：Godot 4.8 默认 PNG 导入是 `mipmaps/generate=false`，直接放入 PNG 会被 `TerrainTextureBinder` 警告「未启用 mipmaps/generate」并照常加载（远处可能闪烁）；请按 `assets/textures/README.md` 勾选 Mipmaps 后重新导入。文件存在但未 `--import` 时 binder 只给 warning 并跳过，不报错。
 - **画面偏鲜亮**：按当前偏好保留元宝贴图的鲜亮色彩（`*_albedo_tint = (1,1,1)`、`detail_tint_strength=0.5`），草地为高饱和浓绿；若以后想要更灰暗写实的调性，调小 `*_albedo_tint` 即可，无需改代码。
-- Normal / Roughness / Height 接口目前只用**合成测试贴图**验证过「分支生效、无编译错误」；真实 Normal 贴图的凹凸朝向（绿通道方向）与强度尚未用真实贴图核对，若接入后受光方向看起来相反，需要在导入设置里翻转绿通道或调整 `normal_texture_strength`。
+- Normal / Roughness 接口：切线基、六面 UV 与 `VIEW_MATRIX` 转换已由 `tools/test_normals.gd` 的 55 项数值断言覆盖（`6727d15` 起与 `terrain.gdshader` 共用 `terrain_normal.gdshaderinc`），但**尚无真实 Normal 贴图做观感验收**；接入真实贴图后若受光方向看起来相反，在导入设置里翻转绿通道或调整 `normal_texture_strength`。Height 通道已暂停：shader 不读取、binder 不绑定（只 warning），`height_edge_strength` 仅保留占位。
 - **近岸细碎水隙（预先存在，非本次引入）**：贴近南岸的低机位（如 `--pose=shore` 画面右下角、或站在沙滩上俯视浅水）可以看到地形微噪声与 `y = 0` 水平面相交形成的细碎横向水隙；在基线提交 `a4017c4` 上用同一机位可以复现，与地形材质改动无关，本次没有改动水/地形生成逻辑。
 - 地面**没有物理碰撞**，摄像机只通过高度回调保持在地形/水面以上 1.8 m；可以穿过松树。
 - 湖面是一整张 `y = 0` 的平面，依赖深度纹理做浅水渐变与浪花；没有平面反射、屏幕空间反射或折射，倒影只做了天空色菲涅尔近似。
@@ -310,14 +355,20 @@ godot --headless --path . --import
 godot --path . --script tools/capture.gd -- --out=res://docs/preview.jpg --pose=initial
 godot --path . --script tools/capture.gd -- --out=res://docs/preview-peak.jpg --pose=peak
 
-# 自由摄像机交互测试（15 项断言）
-godot --path . --script tools/test_camera.gd
+# 自由摄像机交互测试（15 项断言；必须窗口模式，会短暂捕获鼠标约 12 秒）
+"/d/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64.exe" --path . --script tools/test_camera.gd
 
-# 1080p 性能探针
+# 法线切线基 / 三向投影 / 贴图采样路径数值测试（55 项断言，GPU 渲染读回；不捕获鼠标）
+godot --path . --script tools/test_normals.gd
+
+# 贴图绑定器路径测试（18 项断言；无头即可，不捕获鼠标）
+godot --headless --path . --script tools/test_binder.gd
+
+# 1080p 性能探针（不捕获鼠标）
 godot --path . --script tools/perf_probe.gd
 ```
 
-截图/性能工具使用真实 Vulkan 窗口渲染，不要加 `--headless`；`tools/build_world.gd` 是纯资源生成，可用 `--headless`。`.captures/` 为本地临时截图目录，已加入 `.gitignore`。
+截图/性能/法线工具使用真实 Vulkan 窗口渲染，不要加 `--headless`（`--headless` 下 `Input.mouse_mode` 恒为 VISIBLE，`test_camera.gd` 会全部 FAIL；`test_normals.gd` 需要 GPU 读回像素）；`tools/build_world.gd` 与 `tools/test_binder.gd` 是纯资源/逻辑行为，可用 `--headless`。`.captures/` 为本地临时截图目录，已加入 `.gitignore`。
 
 ---
 
@@ -325,11 +376,12 @@ godot --path . --script tools/perf_probe.gd
 
 - **把地形计算与渲染彻底分开**：`TerrainGenerator` 不依赖任何节点，既能生成网格，也能在运行时按 `(x, z)` 采样高度；因此森林选点、相机防穿透、初始机位都能复用同一份高度函数，不会出现“树长在半空/相机卡进山体”。
 - **第一版不引入噪声贴图库或插件**：地形与水面共 3 个轻量着色器，运行时只用 `FastNoiseLite` 与 `NoiseTexture2D` 生成三张无缝噪声（地形灰度、水面法线、浪花灰度），不增加外部依赖。
-- **森林用 MultiMesh 而不是 5200 个节点**：整帧 27 个 draw call，5200 棵树与地形、阴影 pass 合计约 241 万图元，1080p 仍很轻松。
+- **森林用 MultiMesh 而不是 5200 个节点**：整帧约 25 个 draw call，5200 棵树与地形、阴影 pass 合计约 241 万图元，1080p 仍很轻松。
 - **相机不做 `CharacterBody3D` / 物理射线**：没有角色、没有碰撞体，用高度回调代替物理世界，少一层依赖，也避免 startup 时构建物理碰撞网格。若后续做御剑飞行/落地行走，再把“地形高度采样”升级成碰撞网格即可。
 - **先做“能跑的闭环”，再谈内容**：当前交付严格限定在风景与相机；没有提前塞入半成品玩法系统。
 - **Terrain Material 2.0 用「程序化底色 + 可选贴图叠加」而不是替换**：底色永远保留，既保证贴图缺失时画面与之前一致，也让海拔干湿渐变、雪线/湖岸过渡等大尺度逻辑继续生效；贴图只负责近景细节与主体颜色。`tint_from()` 把程序化色相按 `detail_tint_strength`（默认 0.5）温和叠到贴图上；另有每层 `*_albedo_tint`（默认白色 = 不改色）作为压暗/去饱和/偏色的调色旋钮，当前保持元宝原图的鲜艳色彩。
 - **网格没有 UV，所以全部用世界坐标投影**：草/沙/雪用世界 XZ 双尺度平铺（细尺度 1× + 旋转 90° 的粗尺度 `0.31×`，按宏噪声在 0.35±0.125 间混合，打散规则重复）；岩壁用 Triplanar 三向投影（权重 `pow(|n|, 6)` 归一化），陡壁不拉伸、三个朝向各带不同 UV 偏移。
-- **贴图开关用 `bool` uniform + 分支，而不是让采样器默认绑白图**：缺贴图时开关为 `false`，分支内不执行 `texture()`，逐像素不增加采样；开启后每个分支的采样次数是确定的（Albedo 草/沙/雪各 2 次、岩石 3 次；Normal 1/1/1/3 次；Roughness 1/1/1/3 次；Height 1/1/1/3 次）。Height 只作用于掩码过渡带（`edge_jitter`），不会在纯草/纯雪区域制造噪点。
-- **不提交占位图**：16 组贴图接口先用本地临时合成贴图验证（跑完即删，git 历史里不存在），之后才接入元宝真实生成的 4 张 Albedo 并提交。
+- **法线必须按切线基重建，而不是直接拼世界轴**（`6727d15` 起）：每个投影面有固定基 `T,B,N`（满足 T×B=N），负向面用同一个 `s = sign(n)` 同时镜像 UV 与法线，地面从 `+X` 正交投影到切平面得 T、`B=N×T`。实现集中在 `shaders/terrain_normal.gdshaderinc` 一份，游戏 shader 与 `tools/test_normals.gdshader` 共用，避免两处漂移；55 项断言可在任意改动后一键复跑。
+- **贴图开关用 `bool` uniform + 分支，并按图层权重门控（`w > 0.004`）**：缺贴图时开关为 `false`，逐像素零采样；有贴图时也只在对应图层实际参与混合时才采样（开局视角约 +11% 帧率，见 5.6）。各层采样次数确定：Albedo 草/沙/雪各 2 次、岩石 3 次；Normal 1/1/1/3 次；Roughness 1/1/1/3 次。Height 通道按 PR 审查意见暂停、不采样。
+- **不提交占位图**：12 项贴图接口（4 层 × albedo/normal/roughness）先用本地临时合成贴图验证（跑完即删，git 历史里不存在），之后才接入元宝真实生成的 4 张 Albedo 并提交；Height 4 项暂停，预留命名但不会被读取。
 - **贴图导入设置随仓库提交**：`.import` 固定 Lossless + mipmaps + `detect_3d/compress_to=0`，避免编辑器自动改成 VRAM 压缩导致 `.import` 漂移或 Mipmap 被关。
