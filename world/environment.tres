@@ -1,0 +1,34 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Sky" path="res://world/sky.tres" id="1_gnrip"]
+
+[resource]
+background_mode = 2
+sky = ExtResource("1_gnrip")
+ambient_light_source = 3
+ambient_light_energy = 0.75
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.05
+ssao_enabled = true
+ssao_radius = 3.0
+ssao_intensity = 1.8
+ssao_power = 1.4
+ssao_light_affect = 0.25
+glow_enabled = true
+glow_intensity = 0.45
+glow_strength = 0.95
+glow_bloom = 0.02
+glow_blend_mode = 0
+glow_hdr_threshold = 1.05
+glow_hdr_scale = 1.6
+fog_enabled = true
+fog_light_color = Color(0.58, 0.7, 0.84, 1)
+fog_light_energy = 0.9
+fog_sun_scatter = 0.2
+fog_density = 0.00026
+fog_aerial_perspective = 0.45
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_contrast = 1.06
+adjustment_saturation = 1.05

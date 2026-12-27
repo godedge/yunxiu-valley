@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/water.gdshader" id="1_n3rmk"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_n3rmk")
+shader_parameter/shallow_color = Color(0.2, 0.54, 0.52, 1)
+shader_parameter/deep_color = Color(0.022, 0.115, 0.2, 1)
+shader_parameter/horizon_tint = Color(0.6, 0.76, 0.9, 1)
+shader_parameter/foam_color = Color(0.9, 0.95, 0.96, 1)
+shader_parameter/deep_depth = 22.0
+shader_parameter/shore_depth = 3.0
+shader_parameter/wave_strength = 0.48
+shader_parameter/wave_scale_a = 0.0125
+shader_parameter/wave_scale_b = 0.033
+shader_parameter/normal_a = 0.42
+shader_parameter/normal_b = 0.2
+shader_parameter/foam_width = 1.1
+shader_parameter/foam_amount = 0.55

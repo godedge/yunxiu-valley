@@ -1,0 +1,22 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/sky.gdshader" id="1_g6bi1"]
+
+[resource]
+shader = ExtResource("1_g6bi1")
+shader_parameter/zenith_color = Color(0.09, 0.27, 0.62, 1)
+shader_parameter/mid_color = Color(0.28, 0.54, 0.86, 1)
+shader_parameter/horizon_color = Color(0.72, 0.84, 0.93, 1)
+shader_parameter/ground_color = Color(0.42, 0.49, 0.54, 1)
+shader_parameter/sun_color = Color(1, 0.91, 0.76, 1)
+shader_parameter/sun_direction = Vector3(-0.64128387, 0.5811635, 0.501003)
+shader_parameter/sun_disc_inner = 0.99972
+shader_parameter/sun_disc_outer = 0.99956
+shader_parameter/sun_glow = 0.55
+shader_parameter/cloud_light = Color(0.98, 0.98, 0.99, 1)
+shader_parameter/cloud_shadow = Color(0.58, 0.66, 0.78, 1)
+shader_parameter/cloud_coverage = 0.58
+shader_parameter/cloud_softness = 0.2
+shader_parameter/cloud_scale = 0.82
+shader_parameter/cloud_altitude = 0.16
+shader_parameter/cloud_opacity = 0.88

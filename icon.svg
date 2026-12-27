@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c6db6"/>
+      <stop offset="0.55" stop-color="#86bde4"/>
+      <stop offset="1" stop-color="#d9ecf8"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#55a7b4"/>
+      <stop offset="0.45" stop-color="#2f79a1"/>
+      <stop offset="1" stop-color="#173f69"/>
+    </linearGradient>
+    <linearGradient id="peak" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a6f8f"/>
+      <stop offset="0.55" stop-color="#4e6a6f"/>
+      <stop offset="1" stop-color="#3b5b4b"/>
+    </linearGradient>
+    <clipPath id="clip"><rect x="4" y="4" width="120" height="120" rx="26"/></clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect x="4" y="4" width="120" height="120" fill="url(#sky)"/>
+    <circle cx="92" cy="34" r="18" fill="#fff0c4" opacity="0.22"/>
+    <circle cx="92" cy="34" r="11.5" fill="#fff0c4"/>
+    <path d="M4 92 L28 60 L40 72 L54 48 L70 74 L82 58 L98 78 L112 64 L124 80 V96 H4 Z" fill="#8ba7c4" opacity="0.85"/>
+    <path d="M14 96 L42 58 L52 70 L67 33 L86 66 L95 55 L116 92 V100 H14 Z" fill="url(#peak)"/>
+    <path d="M67 33 L74.5 45 L68.5 43 L65 49 L61 42 L58.5 45.5 Z" fill="#f3f7fb"/>
+    <path d="M42 58 L47 64.5 L43 63 L40 67 L37.5 63 Z" fill="#eaf2f8" opacity="0.9"/>
+    <path d="M4 92 C30 86 46 98 68 93 C88 88 104 92 124 88 V124 H4 Z" fill="url(#lake)"/>
+    <path d="M4 92 C30 86 46 98 68 93 C88 88 104 92 124 88" fill="none" stroke="#d8c9a4" stroke-width="2.4" opacity="0.9"/>
+    <path d="M40 104 C56 100 68 105 86 101" fill="none" stroke="#bfe6ee" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+    <path d="M22 112 C36 109 48 113 62 110" fill="none" stroke="#8bc9d9" stroke-width="1.6" stroke-linecap="round" opacity="0.5"/>
+    <path d="M28 94 L34 82 L40 94 Z" fill="#1f4634"/>
+    <path d="M25 102 L34 88 L43 102 Z" fill="#23503a"/>
+    <path d="M92 98 L97 88 L102 98 Z" fill="#1f4634"/>
+    <path d="M89 105 L97 92 L105 105 Z" fill="#23503a"/>
+  </g>
+</svg>

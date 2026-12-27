@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/terrain.gdshader" id="1_cg3rl"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_cg3rl")
+shader_parameter/grass_lush = Color(0.2, 0.31, 0.14, 1)
+shader_parameter/grass_meadow = Color(0.36, 0.43, 0.22, 1)
+shader_parameter/grass_dry = Color(0.5, 0.48, 0.3, 1)
+shader_parameter/sand_color = Color(0.58, 0.55, 0.47, 1)
+shader_parameter/lakebed_color = Color(0.24, 0.3, 0.25, 1)
+shader_parameter/rock_light = Color(0.46, 0.44, 0.4, 1)
+shader_parameter/rock_dark = Color(0.25, 0.24, 0.24, 1)
+shader_parameter/rock_warm = Color(0.46, 0.39, 0.31, 1)
+shader_parameter/snow_color = Color(0.92, 0.94, 0.97, 1)
+shader_parameter/snow_line = 308.0
+shader_parameter/treeline = 252.0
+shader_parameter/grass_roughness = 0.94
+shader_parameter/rock_roughness = 0.88
+shader_parameter/snow_roughness = 0.62

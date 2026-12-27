@@ -1,0 +1,57 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Environment" path="res://world/environment.tres" id="2_env"]
+[ext_resource type="Material" path="res://world/terrain_material.tres" id="3_terrain_mat"]
+[ext_resource type="Material" path="res://world/water_material.tres" id="4_water_mat"]
+[ext_resource type="Script" path="res://scripts/fly_camera.gd" id="5_camera"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="6_hud"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_lake"]
+size = Vector2(2800, 2800)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("2_env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 300, 0)
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 1.5
+light_specular = 0.85
+light_angular_distance = 0.6
+shadow_enabled = true
+shadow_bias = 0.05
+shadow_normal_bias = 1.5
+shadow_blur = 1.2
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.06
+directional_shadow_split_2 = 0.18
+directional_shadow_split_3 = 0.45
+directional_shadow_blend_splits = true
+directional_shadow_fade_start = 0.85
+directional_shadow_max_distance = 1500.0
+
+[node name="Terrain" type="MeshInstance3D" parent="."]
+material_override = ExtResource("3_terrain_mat")
+
+[node name="Lake" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+material_override = ExtResource("4_water_mat")
+mesh = SubResource("PlaneMesh_lake")
+
+[node name="Forest" type="MultiMeshInstance3D" parent="."]
+
+[node name="FlyCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70, 200, 700)
+current = true
+fov = 65.0
+near = 0.3
+far = 6500.0
+script = ExtResource("5_camera")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("6_hud")
