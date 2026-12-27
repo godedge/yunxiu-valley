@@ -1,0 +1,138 @@
+{
+  "flow_cell_m": 7.29166666666667,
+  "flow_res": 385,
+  "generator": "experiments/mountain_lab/render_preview.gd",
+  "images": [
+    "heightmap.png",
+    "hillshade.png",
+    "contours.png",
+    "overview_annotated.png",
+    "3d_01_game_start_view.jpg",
+    "3d_02_south_high_oblique.jpg",
+    "3d_03_southwest_ridge.jpg",
+    "3d_04_east_flank.jpg",
+    "3d_05_north_backside.jpg",
+    "3d_06_topdown_oblique.jpg"
+  ],
+  "map_cell_m": 3.65058670143416,
+  "map_res": 768,
+  "max_height_m": 596.88089600691,
+  "mesh_cell_m": 7.29166666666667,
+  "mesh_res": 385,
+  "min_height_m": -28.8,
+  "seed": "固定（mountain_skeleton.gd 常量 + FastNoiseLite 固定种子）",
+  "skeleton_samples": 987,
+  "total_ms": 17336,
+  "valleys": [
+    {
+      "cells": 116,
+      "end_x": -277.083343505859,
+      "end_z": 218.75,
+      "expect": "lake",
+      "h_end": -0.499479442834854,
+      "h_start": 345.832733154297,
+      "name": "V1",
+      "stop": "lake"
+    },
+    {
+      "cells": 60,
+      "end_x": -72.9166641235352,
+      "end_z": -204.16667175293,
+      "expect": "lake",
+      "h_end": -2.86219215393066,
+      "h_start": 388.947052001953,
+      "name": "V2",
+      "stop": "lake"
+    },
+    {
+      "cells": 49,
+      "end_x": 21.875,
+      "end_z": -247.91667175293,
+      "expect": "lake",
+      "h_end": -2.61556315422058,
+      "h_start": 486.416961669922,
+      "name": "V3a",
+      "stop": "lake"
+    },
+    {
+      "cells": 53,
+      "end_x": 58.3333320617676,
+      "end_z": -226.04167175293,
+      "expect": "lake",
+      "h_end": -2.44826316833496,
+      "h_start": 439.753692626953,
+      "name": "V3b",
+      "stop": "lake"
+    },
+    {
+      "cells": 29,
+      "end_x": 58.3333320617676,
+      "end_z": -233.33332824707,
+      "expect": "lake",
+      "h_end": -0.325832456350327,
+      "h_start": 130.506118774414,
+      "name": "V3",
+      "stop": "lake"
+    },
+    {
+      "cells": 83,
+      "end_x": 262.5,
+      "end_z": 72.9166641235352,
+      "expect": "lake",
+      "h_end": -0.0719221010804176,
+      "h_start": 388.748901367188,
+      "name": "V4a",
+      "stop": "lake"
+    },
+    {
+      "cells": 71,
+      "end_x": 262.5,
+      "end_z": 72.9166641235352,
+      "expect": "lake",
+      "h_end": -0.0719221010804176,
+      "h_start": 437.294403076172,
+      "name": "V4b",
+      "stop": "lake"
+    },
+    {
+      "cells": 61,
+      "end_x": 262.5,
+      "end_z": 72.9166641235352,
+      "expect": "lake",
+      "h_end": -0.0719221010804176,
+      "h_start": 220.49430847168,
+      "name": "V4",
+      "stop": "lake"
+    },
+    {
+      "cells": 129,
+      "end_x": 277.083343505859,
+      "end_z": 153.125,
+      "expect": "lake",
+      "h_end": -0.67996609210968,
+      "h_start": 327.444854736328,
+      "name": "V5",
+      "stop": "lake"
+    },
+    {
+      "cells": 89,
+      "end_x": -218.75,
+      "end_z": -1392.70837402344,
+      "expect": "border",
+      "h_end": 3.31078934669495,
+      "h_start": 343.104095458984,
+      "name": "NV1",
+      "stop": "border"
+    },
+    {
+      "cells": 85,
+      "end_x": 488.541656494141,
+      "end_z": -1392.70837402344,
+      "expect": "border",
+      "h_end": 3.70776677131653,
+      "h_start": 349.667572021484,
+      "name": "NV2",
+      "stop": "border"
+    }
+  ]
+}
