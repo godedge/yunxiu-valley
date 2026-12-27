@@ -51,6 +51,9 @@ func _build_terrain_material() -> void:
 	for layer in TerrainTextureBinder.LAYERS:
 		for kind in TerrainTextureBinder.KINDS:
 			mat.set_shader_parameter("%s_%s_on" % [layer, kind], false)
+		# Height 通道暂停（PR 审查意见）：开关保留并固定为 false，shader 不读取。
+		for kind in TerrainTextureBinder.SUSPENDED_KINDS:
+			mat.set_shader_parameter("%s_%s_on" % [layer, kind], false)
 	mat.set_shader_parameter("grass_tile_size", 6.0)
 	mat.set_shader_parameter("rock_tile_size", 14.0)
 	mat.set_shader_parameter("sand_tile_size", 5.0)
@@ -67,6 +70,7 @@ func _build_terrain_material() -> void:
 	mat.set_shader_parameter("snow_albedo_tint", Color(1.0, 1.0, 1.0))
 	mat.set_shader_parameter("normal_texture_strength", 1.0)
 	mat.set_shader_parameter("roughness_texture_strength", 0.85)
+	# Height 边界扰动已暂停（PR 审查意见）：参数仅保留占位，shader 当前不读取。
 	mat.set_shader_parameter("height_edge_strength", 0.5)
 	_save(mat, WORLD_DIR + "terrain_material.tres")
 
