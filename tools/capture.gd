@@ -31,8 +31,13 @@ func _run() -> void:
 
 	var scene: Node = load("res://scenes/main.tscn").instantiate()
 	viewport.add_child(scene)
-	# 截图时保持“已捕获鼠标”状态，避免出现居中的释放提示。
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# 截图时不捕获系统鼠标（避免抢走用户光标）：只停掉 HUD 的遮罩显隐逻辑并隐藏“鼠标已释放”卡片。
+	var hud := scene.get_node_or_null("HUD") as CanvasLayer
+	if hud != null:
+		hud.set_process(false)
+		var overlay := hud.find_child("ReleaseOverlay", true, false) as Control
+		if overlay != null:
+			overlay.visible = false
 
 	await process_frame
 	await process_frame
@@ -54,7 +59,6 @@ func _run() -> void:
 	else:
 		err = image.save_png(abs_path)
 	print("[capture] %s -> %s (%dx%d) err=%d" % [_pose, abs_path, image.get_width(), image.get_height(), err])
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	quit(0 if err == OK else 1)
 
 

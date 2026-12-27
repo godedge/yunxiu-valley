@@ -1,8 +1,8 @@
 # 外部贴图资源约定（Terrain Material 2.0）
 
-> 当前状态：**目录与命名已预留，尚无任何图片文件**。贴图缺失时游戏使用 `shaders/terrain.gdshader`
-> 的纯程序化材质正常运行（`TerrainTextureBinder` 检测不到文件就不启用任何贴图开关）。
-> 请不要提交占位图 / 伪造图冒充成品。
+> 当前状态：`terrain/` 已放入 **4 张 Albedo**（`grass_albedo.png`、`rock_albedo.png`、`sand_albedo.png`、`snow_albedo.png`，2048×2048，由元宝 AI 生成并经无缝化处理），游戏启动时 `TerrainTextureBinder` 自动检测为 `4/16 detail maps`。
+> Normal / Roughness / Height（12 张）与 `forest/`、`water/` 目录仍为空；缺少的贴图由 shader 默认值或程序化回退承担，不会报错。
+> 请不要提交占位图 / 伪造图冒充成品；替换贴图时按下面的命名与导入设置处理。
 
 ## 1. 目录
 
@@ -19,10 +19,10 @@ assets/textures/
 
 | 文件名 | 状态 | 说明 |
 | --- | --- | --- |
-| `grass_albedo.png` | **第一批（用户提供）** | 草地底色：可无缝平铺的俯视草地 |
-| `rock_albedo.png` | **第一批（用户提供）** | 岩石底色：可无缝平铺的灰岩/山岩（用于 Triplanar，三向投影） |
-| `sand_albedo.png` | **第一批（用户提供）** | 沙土底色：湖岸细沙/砾沙 |
-| `snow_albedo.png` | **第一批（用户提供）** | 积雪底色：略带冷调的白雪（不要纯白，保留阴影细节） |
+| `grass_albedo.png` | **已提供（2048²）** | 草地底色：可无缝平铺的俯视草地 |
+| `rock_albedo.png` | **已提供（2048²）** | 岩石底色：可无缝平铺的灰岩/山岩（用于 Triplanar，三向投影） |
+| `sand_albedo.png` | **已提供（2048²）** | 沙土底色：湖岸细沙/砾沙 |
+| `snow_albedo.png` | **已提供（2048²）** | 积雪底色：略带冷调的白雪（不要纯白，保留阴影细节） |
 | `grass_normal.png` / `rock_normal.png` / `sand_normal.png` / `snow_normal.png` | 可选，后续 | 切线空间法线，Godot 约定（Y+ / 绿通道向上），RGB 编码 |
 | `grass_roughness.png` / `rock_roughness.png` / `sand_roughness.png` / `snow_roughness.png` | 可选，后续 | 灰度（读 R 通道），0=光滑 1=粗糙 |
 | `grass_height.png` / `rock_height.png` / `sand_height.png` / `snow_height.png` | 可选，后续 | 灰度高度（0.5 为中性），用于打散草地/沙/雪/岩石的掩码边界 |
@@ -37,28 +37,30 @@ assets/textures/
 启动日志会打印一行 `[CloudValley] terrain detail textures: N/16 ...`。若文件存在但未导入，
 binder 只给 warning 并继续走程序化回退，不会崩溃。
 
-## 3. 第一批 Albedo 规格（元宝生成）
+## 3. 已放入的 4 张 Albedo：来源与处理
 
-- **2048 × 2048**、PNG、sRGB、**可无缝平铺**（四方连续）、**正交俯视**（不要透视/斜视）、
-  光照均匀（避免明显方向性高光/大块阴影，引擎会自己打光）、无文字无水印。
-- 不要做 4K；不要带透明通道。
-- 平铺尺度（每张图覆盖多少米）由 shader 参数控制，默认：草 6 m / 岩 14 m / 沙 5 m / 雪 16 m，
-  可在 `world/terrain_material.tres` 或 `tools/build_world.gd` 调整。
+- 生成：元宝（腾讯混元）文生图，`mcp__doubao-painter__paint` 一次批量 4 组提示词各出 4 张候选（1536×1536，PNG，无水印），每组选中 1 张：
+  - `grass_albedo.png` ← 草地第 1 张（`yuanbao-b1-...-1.png`）
+  - `rock_albedo.png` ← 岩石第 3 张（`yuanbao-b2-...-3.png`，花岗岩质感的破碎岩面）
+  - `sand_albedo.png` ← 沙第 1 张（`yuanbao-b3-...-1.png`，细沙夹小卵石）
+  - `snow_albedo.png` ← 雪第 1 张（`yuanbao-b4-...-1.png`，风纹积雪）
+- 无缝化：AI 原图并非四方连续（首尾行/列差异约为内部相邻像素的 2 倍）。处理方式为标准 cross-fade 裁剪法：裁掉 108 px（7%）混合带，把右侧/下侧条带与左侧/上侧条带线性交叉淡化，使首尾像素精确衔接；处理后再用 Lanczos 放大到 2048×2048。无缝化后「首尾差异 ÷ 内部相邻像素差异」= 草 0.97 / 岩 0.99 / 沙 0.94 / 雪 0.88（≈1 即接缝与普通相邻像素无异）。
+- 颜色：**未做压暗或去饱和**（保持元宝原图的鲜亮色彩）；如需调整，改 `terrain_material.tres` 的 `*_albedo_tint`（默认 `(1,1,1)`）即可。
+- 规格：2048 × 2048、PNG（RGB8 无透明）、sRGB、四方连续、正交俯视、无文字水印；单张 6.1–8.8 MB，4 张合计约 31.6 MB。
+- 平铺尺度（每张图覆盖多少米）：草 6 m / 岩 14 m / 沙 5 m / 雪 16 m（`terrain_material.tres`，`build_world.gd` 可改）。
 
-## 4. 推荐导入设置（Godot 导入面板 → 选中 PNG）
+## 4. 导入设置（已随 `.import` 提交）
 
-| 参数 | Albedo | Normal | Roughness / Height |
+| 参数 | Albedo（当前采用） | Normal（以后） | Roughness / Height（以后） |
 | --- | --- | --- | --- |
-| `compress/mode` | Lossless（0）或 VRAM Compressed（2） | VRAM Compressed（2） | Lossless（0） |
-| `compress/high_quality` | 追求画质可开 | — | — |
+| `compress/mode` | Lossless（0） | VRAM Compressed（2） | Lossless（0） |
 | `compress/normal_map` | — | Enable（1）/ RGTC | — |
-| `mipmaps/generate` | **必须开启** | **必须开启** | **必须开启** |
-| `detect_3d/compress_to` | 0（已手动设置时） | 0 | 0 |
+| `mipmaps/generate` | **true** | **true** | **true** |
+| `detect_3d/compress_to` | 0（禁止编辑器自动改成 VRAM 压缩） | 0 | 0 |
 
-- 2048² RGBA Lossless 单张约占 21 MB 显存（含 mipmap），4 张 Albedo ≈ 84 MB；
-  改用 VRAM Compressed 后每张约 5–8 MB。RX 6600 LE 8 GB 两种都放得下。
-- 项目 `project.godot` 默认各向异性过滤级别为 4×（`anisotropic_filtering_level=3`），
-  shader 中三个纹理过滤均声明为 `filter_linear_mipmap_anisotropic`。
+- 注意：Godot 4.8 新建 `.import` 时默认 `mipmaps/generate=false`，必须先改 `.import` 再 `--import`（或先在导入面板勾 Mipmaps），否则 binder 会 warning。
+- 2048² RGBA Lossless 单张约占 21 MB 显存（含 mipmap），4 张 Albedo 实测显存 290.4 → 403.9 MB（+113.5 MB）；改用 VRAM Compressed 后每张约 5–8 MB，但会有轻微压缩块瑕疵。
+- 项目 `project.godot` 默认各向异性过滤级别为 4×（`anisotropic_filtering_level=3`），shader 中三个纹理过滤均声明为 `filter_linear_mipmap_anisotropic`。
 - 如果 `.import` 里 `mipmaps/generate=false`，binder 会在启动日志里给 warning 提示重新导入。
 
 ## 5. 只放一部分贴图也可以

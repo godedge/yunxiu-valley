@@ -83,6 +83,11 @@ uniform sampler2D snow_height_tex : filter_linear_mipmap_anisotropic, repeat_ena
 // ---- 可调参数 ----
 uniform float albedo_texture_strength : hint_range(0.0, 1.0) = 1.0;
 uniform float detail_tint_strength : hint_range(0.0, 1.0) = 0.5;
+// 每层 Albedo 贴图的色调增益（sRGB 乘色）：让写实贴图贴合场景配色与明度，默认 1 不改色。
+uniform vec3 grass_albedo_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 rock_albedo_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 sand_albedo_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 snow_albedo_tint : source_color = vec3(1.0, 1.0, 1.0);
 uniform float normal_texture_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_texture_strength : hint_range(0.0, 1.0) = 0.85;
 uniform float height_edge_strength : hint_range(0.0, 1.0) = 0.5;
@@ -218,7 +223,7 @@ void fragment() {
 	if (grass_albedo_on) {
 		// 草地 Albedo：世界 XZ 双尺度平铺；贴图给细节，tint_from(grass) 给海拔/色斑渐变。
 		vec3 tex_grass = ground_detail(grass_albedo_tex, p, uv_grass, macro_b);
-		grass = mix(grass, tex_grass * tint_from(grass), albedo_texture_strength);
+		grass = mix(grass, tex_grass * grass_albedo_tint * tint_from(grass), albedo_texture_strength);
 	}
 
 	// ---------- 湖岸沙滩与水下湖床 ----------
@@ -244,7 +249,7 @@ void fragment() {
 		// 水下湖床保持 lakebed_color 原逻辑。
 		vec3 tex_sand = ground_detail(sand_albedo_tex, p, uv_sand, macro_b);
 		float dry = smoothstep(-2.0, 0.8, h) * albedo_texture_strength;
-		sand = mix(sand, tex_sand * tint_from(sand_color), dry);
+		sand = mix(sand, tex_sand * sand_albedo_tint * tint_from(sand_color), dry);
 	}
 	sand = mix(lakebed_color, sand, smoothstep(-2.0, 0.8, h));
 	vec3 base = mix(grass, sand, beach);
@@ -277,7 +282,7 @@ void fragment() {
 	if (rock_albedo_on) {
 		// 岩石 Albedo：Triplanar 三向投影，陡壁不拉伸；层理/暖色变化由原逻辑提供。
 		vec3 tex_rock = triplanar_rgb(rock_albedo_tex, world_pos, base_n, uv_rock, rock_triplanar_sharpness);
-		rock = mix(rock, tex_rock * tint_from(rock), albedo_texture_strength);
+		rock = mix(rock, tex_rock * rock_albedo_tint * tint_from(rock), albedo_texture_strength);
 	}
 	// 中低海拔的岩面混入一点植被/苔色，让山体过渡更柔和。
 	rock = mix(rock, grass * 0.92, (1.0 - smoothstep(0.20, 0.88, altitude)) * 0.20);
@@ -297,7 +302,7 @@ void fragment() {
 	if (snow_albedo_on) {
 		// 积雪 Albedo：世界 XZ 双尺度平铺（雪面坡度由 snow_flatness 限制，不陡）。
 		vec3 tex_snow = ground_detail(snow_albedo_tex, p, uv_snow, macro_b);
-		snow = mix(snow, tex_snow * tint_from(snow), albedo_texture_strength);
+		snow = mix(snow, tex_snow * snow_albedo_tint * tint_from(snow), albedo_texture_strength);
 	}
 	base = mix(base, snow, snow_mask);
 

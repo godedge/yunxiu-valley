@@ -60,6 +60,11 @@ func _build_terrain_material() -> void:
 	mat.set_shader_parameter("detail_second_mix", 0.35)
 	mat.set_shader_parameter("albedo_texture_strength", 1.0)
 	mat.set_shader_parameter("detail_tint_strength", 0.5)
+	# Albedo 贴图色调增益：默认 1.0 保持元宝贴图的鲜亮色彩（用户明确偏好鲜艳，不做压暗/去饱和）。
+	mat.set_shader_parameter("grass_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("rock_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("sand_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("snow_albedo_tint", Color(1.0, 1.0, 1.0))
 	mat.set_shader_parameter("normal_texture_strength", 1.0)
 	mat.set_shader_parameter("roughness_texture_strength", 0.85)
 	mat.set_shader_parameter("height_edge_strength", 0.5)
