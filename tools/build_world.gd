@@ -44,7 +44,34 @@ func _build_terrain_material() -> void:
 	mat.set_shader_parameter("treeline", 252.0)
 	mat.set_shader_parameter("grass_roughness", 0.94)
 	mat.set_shader_parameter("rock_roughness", 0.88)
-	mat.set_shader_parameter("snow_roughness", 0.62)
+	mat.set_shader_parameter("snow_roughness", 0.80)
+	# Terrain Material 2.0：可选细节贴图的平铺尺度与混合强度。
+	# 贴图开关（<layer>_<kind>_on）默认全部 false（纯程序化回退），
+	# 运行时由 scripts/terrain_texture_binder.gd 检测到贴图后再置 true。
+	for layer in TerrainTextureBinder.LAYERS:
+		for kind in TerrainTextureBinder.KINDS:
+			mat.set_shader_parameter("%s_%s_on" % [layer, kind], false)
+		# Height 通道暂停（PR 审查意见）：开关保留并固定为 false，shader 不读取。
+		for kind in TerrainTextureBinder.SUSPENDED_KINDS:
+			mat.set_shader_parameter("%s_%s_on" % [layer, kind], false)
+	mat.set_shader_parameter("grass_tile_size", 6.0)
+	mat.set_shader_parameter("rock_tile_size", 14.0)
+	mat.set_shader_parameter("sand_tile_size", 5.0)
+	mat.set_shader_parameter("snow_tile_size", 12.0)
+	mat.set_shader_parameter("rock_triplanar_sharpness", 6.0)
+	mat.set_shader_parameter("detail_second_scale", 0.31)
+	mat.set_shader_parameter("detail_second_mix", 0.35)
+	mat.set_shader_parameter("albedo_texture_strength", 1.0)
+	mat.set_shader_parameter("detail_tint_strength", 0.5)
+	# Albedo 贴图色调增益：默认 1.0 保持元宝贴图的鲜亮色彩（用户明确偏好鲜艳，不做压暗/去饱和）。
+	mat.set_shader_parameter("grass_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("rock_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("sand_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("snow_albedo_tint", Color(1.0, 1.0, 1.0))
+	mat.set_shader_parameter("normal_texture_strength", 1.0)
+	mat.set_shader_parameter("roughness_texture_strength", 0.85)
+	# Height 边界扰动已暂停（PR 审查意见）：参数仅保留占位，shader 当前不读取。
+	mat.set_shader_parameter("height_edge_strength", 0.5)
 	_save(mat, WORLD_DIR + "terrain_material.tres")
 
 

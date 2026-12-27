@@ -3,7 +3,7 @@ extends Node3D
 ##
 ## 职责保持单一：
 ## 1. 调用 TerrainGenerator 生成地形网格并挂到 Terrain 节点；
-## 2. 为材质准备运行时生成的无缝噪声贴图；
+## 2. 为材质准备运行时生成的无缝噪声贴图 / 湖面用地形高度场纹理，并绑定可选的地形细节贴图；
 ## 3. 根据 sun_direction 同步太阳与天空着色器；
 ## 4. 根据地形高度摆放初始机位。
 ## 画面风格参数在 world/*.tres 与 shaders/*.gdshader 中，不在本脚本里堆叠。
@@ -37,6 +37,7 @@ var _forest_build_ms := 0
 var _forest_count := 0
 var _min_height := 0.0
 var _max_height := 0.0
+var _texture_report: Dictionary = {}
 
 
 func _ready() -> void:
@@ -49,6 +50,8 @@ func _ready() -> void:
 
 
 ## 生成并挂载地形网格，同时为地形/水面材质注入程序化噪声贴图。
+## 地形材质额外尝试绑定 assets/textures/terrain/ 下的可选细节贴图；
+## 一张都没有时不做任何替换，shader 保持纯程序化材质。
 func _build_terrain() -> void:
 	var stats := _terrain.build_mesh(terrain_resolution)
 	_terrain_build_ms = stats["build_ms"]
@@ -61,6 +64,10 @@ func _build_terrain() -> void:
 		# 无缝灰度噪声：大色斑、中斑驳、小颗粒都由它分尺度采样得到。
 		terrain_material.set_shader_parameter("noise_tex",
 				_make_noise_texture(911, 0.011, false, 512))
+		# 可选细节贴图（当前仓库 4 张 Albedo → 4/12；缺失时程序化回退）。
+		_texture_report = TerrainTextureBinder.apply(terrain_material)
+		for message in _texture_report["warnings"]:
+			push_warning("[terrain-tex] " + String(message))
 	else:
 		push_warning("Terrain.material_override 不是 ShaderMaterial，地形将使用默认材质。")
 
@@ -71,8 +78,27 @@ func _build_terrain() -> void:
 				_make_noise_texture(912, 0.020, true, 512, 5.5))
 		water_material.set_shader_parameter("breakup_tex",
 				_make_noise_texture(913, 0.016, false, 256))
+		# 湖面水深改用「地形高度场」计算（湖面高度 − 该点地形高度），取代屏幕深度纹理：
+		# 开启 MSAA 时屏幕深度在浅水带会解析出成片的错误值，导致湖岸出现断续条纹。
+		water_material.set_shader_parameter("terrain_height_tex",
+				_make_height_texture(stats["heights"], int(stats["resolution"])))
+		water_material.set_shader_parameter("terrain_origin",
+				Vector2(-TerrainGenerator.MAP_HALF_SIZE, -TerrainGenerator.MAP_HALF_SIZE))
+		water_material.set_shader_parameter("terrain_size", TerrainGenerator.MAP_HALF_SIZE * 2.0)
+		water_material.set_shader_parameter("terrain_resolution", float(stats["resolution"]))
+		water_material.set_shader_parameter("lake_level", WATER_LEVEL)
 	else:
 		push_warning("Lake.material_override 不是 ShaderMaterial，湖面可能显示异常。")
+
+
+## 把地形高度场烘焙成单通道半浮点纹理（单位：米），供湖面着色器计算水深。
+## 385² 约 0.3 MB；带 mipmap，远看岸线时水深过渡不会闪烁。
+func _make_height_texture(heights: PackedFloat32Array, resolution: int) -> ImageTexture:
+	var image := Image.create_from_data(resolution, resolution, false,
+			Image.FORMAT_RF, heights.to_byte_array())
+	image.convert(Image.FORMAT_RH)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 ## 按给定参数生成 0..1 的无缝 FBM 噪声贴图；可选转换为法线贴图。
@@ -132,6 +158,10 @@ func _place_camera() -> void:
 	print("[CloudValley] terrain: %dx%d vertices | elevation %.1f .. %.1f m | build %d ms"
 			% [terrain_resolution, terrain_resolution, _min_height, _max_height, _terrain_build_ms])
 	print("[CloudValley] forest: %d pines | build %d ms" % [_forest_count, _forest_build_ms])
+	var texture_summary := "skipped (terrain material is not a ShaderMaterial)"
+	if not _texture_report.is_empty():
+		texture_summary = TerrainTextureBinder.summarize(_texture_report)
+	print("[CloudValley] terrain detail textures: %s" % texture_summary)
 	print("[CloudValley] startup: %d ms | camera at %s | looking at %s"
 			% [elapsed_ms, _fly_camera.global_position, camera_look_target])
 

@@ -1,15 +1,17 @@
 extends SceneTree
 ## 自由摄像机交互测试（开发期使用）：
 ##   godot --path . --script tools/test_camera.gd
-## 通过真实输入事件管线（Input.parse_input_event）验证鼠标视角、WASD/Space/Ctrl/Shift、
-## Esc 释放鼠标、左键重新捕获，以及地面/水面防穿透。退出码 0 = 全部通过。
+## 通过真实输入事件管线（Input.parse_input_event）验证鼠标视角、W/S 沿视线方向（含俯仰）飞行、
+## A/D 水平横移、Shift 加速、Esc 释放鼠标、左键重新捕获，以及俯冲时地面/水面防穿透。退出码 0 = 全部通过。
 
-const KEYS_TO_RELEASE := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_CTRL, KEY_SHIFT]
+const KEYS_TO_RELEASE := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SHIFT]
+const FLOOR_CLEARANCE := 1.8
 
 var _failures := 0
 var _scene: Node
 var _camera: FlyCamera
 var _hud: CanvasLayer
+var _terrain: TerrainGenerator
 
 
 func _initialize() -> void:
@@ -23,6 +25,7 @@ func _run() -> void:
 	await process_frame
 	_camera = _scene.get_node("FlyCamera") as FlyCamera
 	_hud = _scene.get_node("HUD") as CanvasLayer
+	_terrain = _scene.get("_terrain") as TerrainGenerator
 
 	# 环境准备：捕获鼠标、关闭垂直同步以便稳定计时。
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -43,19 +46,19 @@ func _run() -> void:
 			"yaw=%.4f (期望 %.4f) pitch=%.4f (期望 %.4f) roll=%.4f" % [
 				_camera.rotation.y, expected_yaw, _camera.rotation.x, expected_pitch, _camera.rotation.z])
 
-	# ---------- 2) WASD 水平移动 ----------
+	# ---------- 2) 平视时的 W/S/A/D ----------
 	await _reset_pose()
 	var start := _camera.position
 	await _hold([KEY_W], 0.8)
 	var delta_w := _camera.position - start
-	_check("W 向前（-Z，水平）", delta_w.z < -20.0 and absf(delta_w.x) < 0.5 and absf(delta_w.y) < 0.5,
+	_check("W 向前（平视 -Z，水平）", delta_w.z < -20.0 and absf(delta_w.x) < 0.5 and absf(delta_w.y) < 0.5,
 			"位移=(%.2f, %.2f, %.2f)" % [delta_w.x, delta_w.y, delta_w.z])
 
 	await _reset_pose()
 	start = _camera.position
 	await _hold([KEY_S], 0.6)
 	var delta_s := _camera.position - start
-	_check("S 向后（+Z，水平）", delta_s.z > 12.0 and absf(delta_s.x) < 0.5 and absf(delta_s.y) < 0.5,
+	_check("S 向后（平视 +Z，水平）", delta_s.z > 12.0 and absf(delta_s.x) < 0.5 and absf(delta_s.y) < 0.5,
 			"位移=(%.2f, %.2f, %.2f)" % [delta_s.x, delta_s.y, delta_s.z])
 
 	await _reset_pose()
@@ -72,30 +75,45 @@ func _run() -> void:
 	_check("A 向左（-X）", delta_a.x < -12.0 and absf(delta_a.z) < 0.5 and absf(delta_a.y) < 0.5,
 			"位移=(%.2f, %.2f, %.2f)" % [delta_a.x, delta_a.y, delta_a.z])
 
-	# 水平移动不受俯仰影响：抬头约 60° 后按 W，仍应只沿水平方向前进。
+	# ---------- 3) W 沿鼠标视角方向飞行（含俯仰） ----------
+	# 抬头约 60° 后按 W：应沿当前视线向前上方爬升，位移方向与 -basis.z 一致。
 	await _reset_pose()
 	await _send_mouse_motion(Vector2(0.0, -500.0))
 	start = _camera.position
-	var pitch_now := _camera.rotation.x
+	var pitch_up := _camera.rotation.x
+	var forward_up := -_camera.global_transform.basis.z
 	await _hold([KEY_W], 0.6)
-	var delta_pitch := _camera.position - start
-	_check("俯仰时 W 仍保持水平", absf(pitch_now) > 0.5 and absf(delta_pitch.y) < 0.1 and delta_pitch.z < -10.0,
-			"pitch=%.1f° 位移=(%.2f, %.2f, %.2f)" % [rad_to_deg(pitch_now), delta_pitch.x, delta_pitch.y, delta_pitch.z])
+	var delta_up := _camera.position - start
+	var up_align := delta_up.normalized().dot(forward_up)
+	_check("抬头按 W 沿视线爬升", pitch_up > 0.5 and delta_up.y > 10.0 and delta_up.z < -5.0 \
+			and up_align > 0.999 and absf(delta_up.x) < 0.2,
+			"pitch=%.1f° 位移=(%.2f, %.2f, %.2f) 方向点积=%.4f" % [
+				rad_to_deg(pitch_up), delta_up.x, delta_up.y, delta_up.z, up_align])
 
-	# ---------- 3) Space / Ctrl 升降 ----------
+	# 低头约 48° 后按 W：应沿视线向前下方俯冲（尚未触地，不被 clamp 干扰）。
 	await _reset_pose()
+	await _send_mouse_motion(Vector2(0.0, 400.0))
 	start = _camera.position
-	await _hold([KEY_SPACE], 0.6)
-	var delta_space := _camera.position - start
-	_check("Space 上升", delta_space.y > 10.0 and Vector2(delta_space.x, delta_space.z).length() < 0.1,
-			"位移=(%.2f, %.2f, %.2f)" % [delta_space.x, delta_space.y, delta_space.z])
+	var pitch_down := _camera.rotation.x
+	var forward_down := -_camera.global_transform.basis.z
+	await _hold([KEY_W], 0.6)
+	var delta_down := _camera.position - start
+	var down_align := delta_down.normalized().dot(forward_down)
+	_check("低头按 W 沿视线俯冲", pitch_down < -0.5 and delta_down.y < -10.0 and delta_down.z < -5.0 \
+			and down_align > 0.999 and absf(delta_down.x) < 0.2,
+			"pitch=%.1f° 位移=(%.2f, %.2f, %.2f) 方向点积=%.4f" % [
+				rad_to_deg(pitch_down), delta_down.x, delta_down.y, delta_down.z, down_align])
 
+	# 俯视状态下按 D：横移仍然只沿水平方向，不随俯仰下沉。
 	await _reset_pose()
+	await _send_mouse_motion(Vector2(0.0, 400.0))
 	start = _camera.position
-	await _hold([KEY_CTRL], 0.6)
-	var delta_ctrl := _camera.position - start
-	_check("Ctrl 下降", delta_ctrl.y < -10.0 and Vector2(delta_ctrl.x, delta_ctrl.z).length() < 0.1,
-			"位移=(%.2f, %.2f, %.2f)" % [delta_ctrl.x, delta_ctrl.y, delta_ctrl.z])
+	await _hold([KEY_D], 0.6)
+	var delta_strafe := _camera.position - start
+	_check("俯视时 D 仍水平横移", delta_strafe.x > 12.0 and absf(delta_strafe.y) < 0.05 \
+			and absf(delta_strafe.z) < 0.5,
+			"pitch=%.1f° 位移=(%.2f, %.2f, %.2f)" % [
+				rad_to_deg(_camera.rotation.x), delta_strafe.x, delta_strafe.y, delta_strafe.z])
 
 	# ---------- 4) Shift 加速 ----------
 	await _reset_pose()
@@ -139,26 +157,31 @@ func _run() -> void:
 	_check("左键点击重新捕获鼠标", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and overlay != null and not overlay.visible,
 			"mouse_mode=%d overlay_visible=%s" % [Input.mouse_mode, str(overlay.visible if overlay != null else true)])
 
-	# ---------- 6) 地面/水面防穿透 ----------
-	# 湖心正上方：地形在 -28m 以下，摄像机最低应停在湖面 + floor_clearance(1.8m)。
+	# ---------- 6) 低头 W 俯冲时地面/水面防穿透 ----------
+	# 湖心正上方把镜头压低到正对下方略偏 +Z，按住 Shift+W 俯冲：
+	# 应下降到湖面上方 1.8 m 停住，过程中任何一帧都不低于 max(地形, 湖面) + 1.8。
 	_camera.set_pose(Vector3(-12.0, 80.0, 30.0), Vector3(-12.0, 0.0, 31.0))
 	await process_frame
-	await _hold([KEY_SHIFT, KEY_CTRL], 1.2)
-	var expected_floor := 1.8
-	_check("Ctrl 不会穿透湖面", absf(_camera.position.y - expected_floor) < 0.05,
-			"y=%.3f（期望 %.1f）" % [_camera.position.y, expected_floor])
+	await process_frame
+	var lake := await _hold_sampling_floor([KEY_SHIFT, KEY_W], 1.2)
+	_check("低头俯冲不会穿透湖面", lake["min"] > -0.05 and lake["end"] < 0.3 \
+			and _camera.position.y > 1.75 and _camera.position.y < 2.0,
+			"y=%.3f 触底余量=%.3f 最小余量=%.3f（期望停在湖面 + %.1f）" % [
+				_camera.position.y, lake["end"], lake["min"], FLOOR_CLEARANCE])
 
-	# 山坡上方：最低高度应为 sample_height + 1.8。
+	# 山坡上方：最低高度应为该处地形 + 1.8，不允许贴到地面以下。
 	var land_x := 420.0
 	var land_z := 420.0
-	var terrain: TerrainGenerator = (_scene.get("_terrain") as TerrainGenerator)
-	var land_ground := maxf(terrain.sample_height(land_x, land_z), 0.0)
+	var land_ground := maxf(_terrain.sample_height(land_x, land_z), 0.0)
 	_camera.set_pose(Vector3(land_x, land_ground + 40.0, land_z), Vector3(land_x, land_ground, land_z + 1.0))
 	await process_frame
-	await _hold([KEY_SHIFT, KEY_CTRL], 1.0)
-	var expected_land_floor := land_ground + 1.8
-	_check("Ctrl 不会穿透地面", absf(_camera.position.y - expected_land_floor) < 0.08,
-			"y=%.3f（地面 %.2f + 1.8 = %.2f）" % [_camera.position.y, land_ground, expected_land_floor])
+	await process_frame
+	var land := await _hold_sampling_floor([KEY_SHIFT, KEY_W], 1.0)
+	var land_floor := maxf(_terrain.sample_height(_camera.position.x, _camera.position.z), 0.0) + FLOOR_CLEARANCE
+	_check("低头俯冲不会穿透地面", land["min"] > -0.05 and land["end"] < 0.5 \
+			and _camera.position.y < land_ground + 10.0 and absf(_camera.position.y - land_floor) < 0.6,
+			"y=%.3f 当前地面下限=%.3f 触底余量=%.3f 最小余量=%.3f" % [
+				_camera.position.y, land_floor, land["end"], land["min"]])
 
 	# ---------- 收尾 ----------
 	_release_all_keys()
@@ -203,6 +226,30 @@ func _hold(keys: Array, seconds: float) -> void:
 		_send_key(code, false)
 	await process_frame
 	await process_frame
+
+
+## 按住 keys 持续 seconds，逐帧记录摄像机相对最低可飞高度（max(地形, 湖面) + 1.8）的余量。
+func _hold_sampling_floor(keys: Array, seconds: float) -> Dictionary:
+	for code in keys:
+		_send_key(code, true)
+	var min_clearance := INF
+	var end_clearance := INF
+	var elapsed := 0.0
+	var last_usec := Time.get_ticks_usec()
+	while elapsed < seconds:
+		await process_frame
+		var now_usec := Time.get_ticks_usec()
+		elapsed += float(now_usec - last_usec) / 1_000_000.0
+		last_usec = now_usec
+		var floor_y := maxf(_terrain.sample_height(_camera.position.x, _camera.position.z), 0.0) + FLOOR_CLEARANCE
+		var clearance := _camera.position.y - floor_y
+		min_clearance = minf(min_clearance, clearance)
+		end_clearance = clearance
+	for code in keys:
+		_send_key(code, false)
+	await process_frame
+	await process_frame
+	return {"min": min_clearance, "end": end_clearance}
 
 
 func _send_mouse_motion(relative: Vector2) -> void:

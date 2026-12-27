@@ -18,7 +18,7 @@ func _run() -> void:
 
 	var scene: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(scene)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# 不捕获系统鼠标（避免抢走用户光标）；测量期间摄像机静止，与输入状态无关。
 	# 等噪声贴图生成、阴影级联与着色器预热完成。
 	await create_timer(2.0).timeout
 	await process_frame
@@ -34,7 +34,6 @@ func _run() -> void:
 	camera.set_pose(Vector3(180.0, 520.0, 880.0), Vector3(0.0, 40.0, -120.0))
 	await create_timer(0.5).timeout
 	await _measure("高空俯视（全图 + 全部森林）")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	quit(0)
 
 

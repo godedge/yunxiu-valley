@@ -2,7 +2,7 @@ extends SceneTree
 ## 离线截图工具（开发期使用，不参与游戏运行）：
 ##   godot --path . --script tools/capture.gd -- --out=res://docs/preview.jpg [--pose=initial]
 ## 使用独立 SubViewport 以固定 1920x1080 渲染主场景，不受桌面窗口尺寸影响。
-## 支持 --pose=initial|high|lake|shore|sun|ridge，输出格式由扩展名决定（.png / .jpg）。
+## 支持 --pose=initial|high|lake|shore|sun|ridge|peak，输出格式由扩展名决定（.png / .jpg）。
 
 var _out_path := "res://.captures/initial.png"
 var _pose := "initial"
@@ -31,8 +31,13 @@ func _run() -> void:
 
 	var scene: Node = load("res://scenes/main.tscn").instantiate()
 	viewport.add_child(scene)
-	# 截图时保持“已捕获鼠标”状态，避免出现居中的释放提示。
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# 截图时不捕获系统鼠标（避免抢走用户光标）：只停掉 HUD 的遮罩显隐逻辑并隐藏“鼠标已释放”卡片。
+	var hud := scene.get_node_or_null("HUD") as CanvasLayer
+	if hud != null:
+		hud.set_process(false)
+		var overlay := hud.find_child("ReleaseOverlay", true, false) as Control
+		if overlay != null:
+			overlay.visible = false
 
 	await process_frame
 	await process_frame
@@ -54,7 +59,6 @@ func _run() -> void:
 	else:
 		err = image.save_png(abs_path)
 	print("[capture] %s -> %s (%dx%d) err=%d" % [_pose, abs_path, image.get_width(), image.get_height(), err])
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	quit(0 if err == OK else 1)
 
 
@@ -73,5 +77,8 @@ func _apply_pose(camera: FlyCamera) -> void:
 			camera.set_pose(Vector3(40.0, 160.0, 520.0), Vector3(40.0, 160.0, 520.0) + sun_dir * 100.0)
 		"ridge":
 			camera.set_pose(Vector3(-80.0, 250.0, 480.0), Vector3(-450.0, 180.0, -500.0))
+		"peak":
+			# 山峰近景：贴近 (-250, -950) 高 457.5 m 的陡峰东南侧，看岩壁、雪线与山脊。
+			camera.set_pose(Vector3(-95.0, 470.0, -682.0), Vector3(-250.0, 402.0, -950.0))
 		_:
 			push_warning("Unknown pose: %s" % _pose)

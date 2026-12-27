@@ -3,8 +3,8 @@ extends Camera3D
 ## 自由飞行摄像机（无碰撞体，仅用于观赏与探索）。
 ##
 ## 操作：
-##   W / A / S / D  沿镜头水平朝向移动（不会因俯仰而钻地或升天）
-##   Space / Ctrl   上升 / 下降
+##   W / S          沿镜头当前视线方向（含俯仰）前进 / 后退——视角朝哪就飞向哪
+##   A / D          沿水平右/左方向横移（不受俯仰影响）
 ##   Shift          加速
 ##   鼠标            转动视角（需先捕获鼠标）
 ##   Esc            释放鼠标；鼠标释放后点击画面重新捕获
@@ -12,8 +12,7 @@ extends Camera3D
 ## 地面/水面防穿透通过 `floor_resolver` 回调完成，避免摄像机脚本依赖地形生成器。
 
 @export_group("Movement")
-@export var move_speed := 52.0            ## 水平基础速度（米/秒）
-@export var vertical_speed := 36.0        ## 升降基础速度（米/秒）
+@export var move_speed := 52.0            ## 飞行基础速度（米/秒，沿视线/横移方向）
 @export var sprint_multiplier := 3.2      ## 按住 Shift 的速度倍率
 @export var acceleration := 7.5           ## 速度平滑系数，越大越“跟手”
 @export var mouse_sensitivity := 0.0021   ## 弧度 / 像素
@@ -87,32 +86,28 @@ func _process(delta: float) -> void:
 	var target_velocity := Vector3.ZERO
 	var mouse_captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if mouse_captured:
-		# 水平前/右向量只由 yaw 决定，俯仰不影响水平移动。
-		var flat_forward := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
-		var flat_right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
+		# 前向量取当前视线（含俯仰）：抬头按 W 就爬升，低头按 W 就俯冲。
+		# 用 yaw/pitch 直接算，与 `rotation = Vector3(_pitch, _yaw, 0)` 的 YXZ 朝向一致。
+		var cos_pitch := cos(_pitch)
+		var forward := Vector3(-sin(_yaw) * cos_pitch, sin(_pitch), -cos(_yaw) * cos_pitch)
+		# 横移只用 yaw，始终水平。
+		var right := Vector3(cos(_yaw), 0.0, -sin(_yaw))
 
-		var horizontal := Vector3.ZERO
+		var direction := Vector3.ZERO
 		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-			horizontal += flat_forward
+			direction += forward
 		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-			horizontal -= flat_forward
+			direction -= forward
 		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-			horizontal += flat_right
+			direction += right
 		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-			horizontal -= flat_right
-		if horizontal.length_squared() > 1.0:
-			horizontal = horizontal.normalized()
-
-		var vertical := 0.0
-		if Input.is_physical_key_pressed(KEY_SPACE):
-			vertical += 1.0
-		if Input.is_physical_key_pressed(KEY_CTRL):
-			vertical -= 1.0
+			direction -= right
+		if direction.length_squared() > 1.0:
+			direction = direction.normalized()
 
 		# Input.is_key_pressed 同时覆盖左右 Shift；is_physical_key_pressed 避免受输入法/键盘布局影响。
 		var speed_scale := sprint_multiplier if Input.is_key_pressed(KEY_SHIFT) else 1.0
-		target_velocity = Vector3(horizontal.x * move_speed, vertical * vertical_speed, horizontal.z * move_speed) \
-				* speed_scale
+		target_velocity = direction * move_speed * speed_scale
 
 	# ---------- 2) 平滑加减速并位移 ----------
 	var blend := 1.0 - exp(-acceleration * delta)
