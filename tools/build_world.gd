@@ -59,6 +59,7 @@ func _build_terrain_material() -> void:
 	mat.set_shader_parameter("detail_second_scale", 0.31)
 	mat.set_shader_parameter("detail_second_mix", 0.35)
 	mat.set_shader_parameter("albedo_texture_strength", 1.0)
+	mat.set_shader_parameter("detail_tint_strength", 0.5)
 	mat.set_shader_parameter("normal_texture_strength", 1.0)
 	mat.set_shader_parameter("roughness_texture_strength", 0.85)
 	mat.set_shader_parameter("height_edge_strength", 0.5)

@@ -25,12 +25,12 @@ uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 grass_lush : source_color = vec3(0.20, 0.31, 0.14);
 uniform vec3 grass_meadow : source_color = vec3(0.36, 0.43, 0.22);
 uniform vec3 grass_dry : source_color = vec3(0.50, 0.48, 0.30);
-uniform vec3 sand_color : source_color = vec3(0.66, 0.62, 0.50);
-uniform vec3 lakebed_color : source_color = vec3(0.25, 0.31, 0.25);
-uniform vec3 rock_light : source_color = vec3(0.52, 0.49, 0.44);
-uniform vec3 rock_dark : source_color = vec3(0.29, 0.28, 0.27);
-uniform vec3 rock_warm : source_color = vec3(0.50, 0.44, 0.36);
-uniform vec3 snow_color : source_color = vec3(0.91, 0.93, 0.96);
+uniform vec3 sand_color : source_color = vec3(0.58, 0.55, 0.47);
+uniform vec3 lakebed_color : source_color = vec3(0.24, 0.30, 0.25);
+uniform vec3 rock_light : source_color = vec3(0.46, 0.44, 0.40);
+uniform vec3 rock_dark : source_color = vec3(0.25, 0.24, 0.24);
+uniform vec3 rock_warm : source_color = vec3(0.46, 0.39, 0.31);
+uniform vec3 snow_color : source_color = vec3(0.92, 0.94, 0.97);
 
 uniform float snow_line = 308.0;
 uniform float treeline = 252.0;
@@ -82,6 +82,7 @@ uniform sampler2D snow_height_tex : filter_linear_mipmap_anisotropic, repeat_ena
 
 // ---- 可调参数 ----
 uniform float albedo_texture_strength : hint_range(0.0, 1.0) = 1.0;
+uniform float detail_tint_strength : hint_range(0.0, 1.0) = 0.5;
 uniform float normal_texture_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float roughness_texture_strength : hint_range(0.0, 1.0) = 0.85;
 uniform float height_edge_strength : hint_range(0.0, 1.0) = 0.5;
@@ -95,6 +96,47 @@ uniform float detail_second_mix : hint_range(0.0, 1.0) = 0.35;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
+
+// ============================================================================
+// Terrain Material 2.0 贴图辅助函数（仅在对应 *_on 开关为 true 时被调用）
+// ============================================================================
+
+// 把程序化色归一化为“平均亮度≈1 的相对色相”，再按 detail_tint_strength 与白色混合：
+//   0 → 贴图完全保留自己的颜色；1 → 程序化色的色相/相对亮度完全叠加到贴图上。
+// 默认 0.5：贴图提供细节与主体颜色，程序化的海拔色相/干湿渐变温和地影响贴图，
+// 避免把本身已饱和的写实贴图叠成荧光色。
+vec3 tint_from(vec3 c) {
+	vec3 hue = c / max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+	return mix(vec3(1.0), hue, detail_tint_strength);
+}
+
+// Triplanar 三向投影权重：按法线各轴分量取幂并归一化，锐度越高各投影面切换越干脆。
+vec3 triplanar_weights(vec3 n, float sharpness) {
+	vec3 w = pow(abs(n), vec3(sharpness));
+	return w / max(w.x + w.y + w.z, 1e-5);
+}
+
+// 地面层（草 / 沙 / 雪）双尺度世界 XZ 平铺：
+//   细尺度：p 每 tile_size 米重复一次；
+//   大尺度：p.yx（旋转 90°）再缩小到 detail_second_scale 倍（tile 更大约 3 倍），
+//   两者按 detail_second_mix（随宏噪声 micro 浮动）混合，打散规则重复感。
+// 地形网格没有 UV，直接吃世界坐标，坡度平缓处不会拉伸。
+vec3 ground_detail(sampler2D tex, vec2 p, float uv_scale, float macro_noise) {
+	vec3 fine_tap = texture(tex, p * uv_scale).rgb;
+	vec3 coarse_tap = texture(tex, p.yx * (uv_scale * detail_second_scale) + vec2(0.37, 0.61)).rgb;
+	float coarse_weight = clamp(detail_second_mix + (macro_noise - 0.5) * 0.25, 0.0, 1.0);
+	return mix(fine_tap, coarse_tap, coarse_weight);
+}
+
+// 岩石层 Triplanar 三向投影（X / Y / Z 三个平面各采一次，按法线权重混合），
+// 陡峭山壁不拉伸。三个投影各带不同 UV 偏移，避免不同朝向的山壁出现相同贴图位置。
+vec3 triplanar_rgb(sampler2D tex, vec3 p, vec3 n, float uv_scale, float sharpness) {
+	vec3 w = triplanar_weights(n, sharpness);
+	vec2 uv_x = vec2(p.z, -p.y) * uv_scale + vec2(0.13, 0.57);
+	vec2 uv_y = vec2(p.x,  p.z) * uv_scale + vec2(0.31, 0.77);
+	vec2 uv_z = vec2(p.x, -p.y) * uv_scale + vec2(0.67, 0.19);
+	return texture(tex, uv_x).rgb * w.x + texture(tex, uv_y).rgb * w.y + texture(tex, uv_z).rgb * w.z;
+}
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -113,6 +155,14 @@ void fragment() {
 	float fine = texture(noise_tex, p * 0.04700 + vec2(0.71, 0.29)).r;
 	float mottle = texture(noise_tex, p * 0.01900 + vec2(0.19, 0.73)).r;
 
+	// 贴图平铺：世界米 → UV 比例（每 tile_size 米重复一张）。仅在被采样时才有意义，
+	// 4 次倒数开销可忽略；参数在 world/terrain_material.tres 中可调。
+	float uv_grass = 1.0 / max(grass_tile_size, 0.05);
+	float uv_rock = 1.0 / max(rock_tile_size, 0.05);
+	float uv_sand = 1.0 / max(sand_tile_size, 0.05);
+	float uv_snow = 1.0 / max(snow_tile_size, 0.05);
+	vec3 base_n = normalize(world_normal);
+
 	// ---------- 草地：低处浓绿，越往高处越偏黄、偏干 ----------
 	float altitude = clamp((h - 4.0) / 270.0, 0.0, 1.0);
 	float tone = clamp((macro_a - 0.5) * 1.35 + (mid - 0.5) * 0.50, -1.0, 1.0);
@@ -121,11 +171,23 @@ void fragment() {
 	grass *= mix(0.84, 1.12, fine);
 	// 大块色斑：让草地有湿润浓绿与偏黄草甸的斑驳变化。
 	grass = mix(grass, grass * vec3(0.86, 0.93, 0.82), smoothstep(0.55, 0.85, macro_b) * 0.55);
+	if (grass_albedo_on) {
+		// 草地 Albedo：世界 XZ 双尺度平铺；贴图给细节，tint_from(grass) 给海拔/色斑渐变。
+		vec3 tex_grass = ground_detail(grass_albedo_tex, p, uv_grass, macro_b);
+		grass = mix(grass, tex_grass * tint_from(grass), albedo_texture_strength);
+	}
 
 	// ---------- 湖岸沙滩与水下湖床 ----------
 	float beach_level = 2.5 + (macro_a - 0.5) * 1.6;
 	float beach = 1.0 - smoothstep(beach_level, beach_level + 1.6, h);
 	vec3 sand = sand_color * mix(0.88, 1.06, fine);
+	if (sand_albedo_on) {
+		// 只把贴图混入露出水面的沙面（smoothstep(-2, 0.8, h) 与下面的湖床过渡一致），
+		// 水下湖床保持 lakebed_color 原逻辑。
+		vec3 tex_sand = ground_detail(sand_albedo_tex, p, uv_sand, macro_b);
+		float dry = smoothstep(-2.0, 0.8, h) * albedo_texture_strength;
+		sand = mix(sand, tex_sand * tint_from(sand_color), dry);
+	}
 	sand = mix(lakebed_color, sand, smoothstep(-2.0, 0.8, h));
 	vec3 base = mix(grass, sand, beach);
 
@@ -140,6 +202,11 @@ void fragment() {
 	float rock_t = mottle * 0.55 + strata * 0.25 + fine * 0.20 + (macro_b - 0.5) * 0.22;
 	vec3 rock = mix(rock_dark, rock_light, smoothstep(0.25, 0.75, rock_t));
 	rock = mix(rock, rock_warm, smoothstep(0.55, 0.90, macro_b) * 0.35);
+	if (rock_albedo_on) {
+		// 岩石 Albedo：Triplanar 三向投影，陡壁不拉伸；层理/暖色变化由原逻辑提供。
+		vec3 tex_rock = triplanar_rgb(rock_albedo_tex, world_pos, base_n, uv_rock, rock_triplanar_sharpness);
+		rock = mix(rock, tex_rock * tint_from(rock), albedo_texture_strength);
+	}
 	// 中低海拔的岩面混入一点植被/苔色，让山体过渡更柔和。
 	rock = mix(rock, grass * 0.92, (1.0 - smoothstep(0.20, 0.88, altitude)) * 0.20);
 	rock *= mix(0.93, 1.06, fine);
@@ -151,6 +218,11 @@ void fragment() {
 	float snow_flatness = 1.0 - smoothstep(0.48, 0.78, slope + (fine - 0.5) * 0.10);
 	float snow_mask = clamp(snow_by_height * snow_flatness, 0.0, 1.0);
 	vec3 snow = snow_color * mix(0.93, 1.0, fine);
+	if (snow_albedo_on) {
+		// 积雪 Albedo：世界 XZ 双尺度平铺（雪面坡度由 snow_flatness 限制，不陡）。
+		vec3 tex_snow = ground_detail(snow_albedo_tex, p, uv_snow, macro_b);
+		snow = mix(snow, tex_snow * tint_from(snow), albedo_texture_strength);
+	}
 	base = mix(base, snow, snow_mask);
 
 	ALBEDO = base;
