@@ -173,11 +173,15 @@ void fragment() {
 	float rock_mask = clamp(max(rock_by_slope, rock_by_height), 0.0, 1.0);
 	rock_mask *= smoothstep(-1.0, 4.0, h + 2.0);
 
-	// 积雪：高海拔且不过分陡峭处
-	float snow_alt = h + (macro_b - 0.5) * 46.0 + (mid - 0.5) * 18.0;
+	// 积雪：高海拔且不过分陡峭处。
+	// 坡度限制放宽到陡壁才裸露（旧阈值只让雪留在最平的山尖，看起来像贴上去的白帽），
+	// 并用中/小尺度噪声打散雪线，让雪呈斑块与雪沟、岩脊从雪中露出，而不是一条硬边。
+	float snow_alt = h + (macro_b - 0.5) * 46.0 + (mid - 0.5) * 18.0 + (macro_a - 0.5) * 28.0;
 	float snow_by_height = smoothstep(snow_line - 30.0, snow_line + 45.0, snow_alt);
-	float snow_flatness = 1.0 - smoothstep(0.48, 0.78, slope + (fine - 0.5) * 0.10);
-	float snow_mask = clamp(snow_by_height * snow_flatness, 0.0, 1.0);
+	float snow_slope = slope + (mid - 0.5) * 0.34 + (mottle - 0.5) * 0.26 + (fine - 0.5) * 0.08;
+	float snow_flatness = 1.0 - smoothstep(0.58, 0.94, snow_slope);
+	float snow_break = smoothstep(0.22, 0.64, mottle * 0.55 + mid * 0.45);
+	float snow_mask = clamp(snow_by_height * snow_flatness * mix(0.64, 1.0, snow_break), 0.0, 1.0);
 
 	// 图层权重（供 Albedo / Normal / Roughness 的按需采样使用；四者之和 = 1）
 	const float LAYER_EPS = 0.004;
@@ -238,11 +242,16 @@ void fragment() {
 	base = mix(base, rock, rock_mask);
 
 	// ---------- 积雪 ----------
-	vec3 snow = snow_color * mix(0.93, 1.0, fine);
+	vec3 snow = snow_color * mix(0.86, 1.04, fine);
 	if (need_snow_tex) {
 		// 积雪 Albedo：世界 XZ 双尺度平铺（雪面坡度由 snow_flatness 限制，不陡）。
 		vec3 tex_snow = ground_detail(snow_albedo_tex, p, uv_snow, macro_b);
-		snow = mix(snow, tex_snow * snow_albedo_tint * tint_from(snow), albedo_texture_strength);
+		// 雪贴图平均亮度约 0.85（sRGB），直接相乘在直射光下会过曝成一片死白、丢掉风纹细节；
+		// 按漂移噪声在冷蓝白与暖白之间做轻微明暗/色温变化（不改变贴图色相），让雪面有体积感。
+		float drift = clamp(mottle * 0.5 + macro_b * 0.5, 0.0, 1.0);
+		vec3 snow_tinted = tex_snow * snow_albedo_tint * tint_from(snow);
+		snow_tinted *= mix(vec3(0.78, 0.82, 0.90), vec3(0.94, 0.95, 0.97), smoothstep(0.30, 0.72, drift));
+		snow = mix(snow, snow_tinted, albedo_texture_strength);
 	}
 	base = mix(base, snow, snow_mask);
 
@@ -294,5 +303,5 @@ void fragment() {
 
 	ALBEDO = base;
 	ROUGHNESS = rough_base;
-	SPECULAR = mix(0.22, 0.40, snow_mask);
+	SPECULAR = mix(0.22, 0.32, snow_mask);
 }

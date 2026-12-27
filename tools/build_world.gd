@@ -44,7 +44,7 @@ func _build_terrain_material() -> void:
 	mat.set_shader_parameter("treeline", 252.0)
 	mat.set_shader_parameter("grass_roughness", 0.94)
 	mat.set_shader_parameter("rock_roughness", 0.88)
-	mat.set_shader_parameter("snow_roughness", 0.62)
+	mat.set_shader_parameter("snow_roughness", 0.80)
 	# Terrain Material 2.0：可选细节贴图的平铺尺度与混合强度。
 	# 贴图开关（<layer>_<kind>_on）默认全部 false（纯程序化回退），
 	# 运行时由 scripts/terrain_texture_binder.gd 检测到贴图后再置 true。
@@ -57,7 +57,7 @@ func _build_terrain_material() -> void:
 	mat.set_shader_parameter("grass_tile_size", 6.0)
 	mat.set_shader_parameter("rock_tile_size", 14.0)
 	mat.set_shader_parameter("sand_tile_size", 5.0)
-	mat.set_shader_parameter("snow_tile_size", 16.0)
+	mat.set_shader_parameter("snow_tile_size", 12.0)
 	mat.set_shader_parameter("rock_triplanar_sharpness", 6.0)
 	mat.set_shader_parameter("detail_second_scale", 0.31)
 	mat.set_shader_parameter("detail_second_mix", 0.35)
