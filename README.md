@@ -78,7 +78,7 @@
 | **山谷与湖盆** | 四个圆形湖湾做平滑并集（`smin`）再叠加低频域扭曲，形成有湖湾、半岛的不规则湖岸；湖心平滑下切约 31 m，湖面固定在 `y = 0` |
 | **环绕群山** | 宽缓山脚 `smoothstep` × 方位调制（北高南低，留出南侧观景缺口）× 大尺度隆起噪声 × 域扭曲后的脊状多重分形（Ridged Multifractal）；山脊自然错落，有主峰、垭口与余脉 |
 | **地形材质** | 自写 `terrain.gdshader`（Terrain Material 2.0）：**程序化底色永远启用** —— 按海拔 + 坡度 + 四层噪声混合 草地 / 沙滩 / 湖床 / 岩壁 / 积雪，运行时生成 512² 无缝噪声贴图；其上叠加**可选细节贴图**（`assets/textures/terrain/<layer>_<kind>.png`）—— 草/沙/雪用地表世界 XZ 双尺度平铺 Albedo，岩石用 Triplanar 三向投影 Albedo。**当前仓库已有 4 张 Albedo**（`grass/rock/sand/snow_albedo.png`，元宝 AI 生成 → 无缝化 → 2048²）。启用通道为 **4 层 × 3 类 = 12 项**（albedo / normal / roughness），启动日志为 `4/12 detail maps`；只在对应图层权重参与混合时才采样该层贴图。**Height 通道按 PR 审查意见暂停**（shader 保留 `*_height_*` uniform 声明但不读取、binder 不绑定并给 warning），Normal / Roughness 目前无真实贴图、走扁法线 + 标量粗糙度的默认值；把 PNG 全部删掉也会自动回退为纯程序化材质 |
-| **湖泊** | 自写 `water.gdshader`：读取深度纹理计算水深，混合浅水青绿→深水蓝、透明度、菲涅尔天空色、双层动态法线波纹、太阳高光与岸边浪花；`PlaneMesh` 位于 `y=0` |
+| **湖泊** | 自写 `water.gdshader`：读取运行时烘焙的**地形高度场纹理**，按「湖面高度 − 该点地形高度」得到**真实垂直水深**，混合浅水青绿→深水蓝、透明度、菲涅尔天空色、双层动态法线波纹、太阳高光与岸边浪花；`PlaneMesh` 位于 `y=0`（不再读取屏幕深度纹理，原因见 5.5-E） |
 | **天空与太阳** | 自写 `sky.gdshader`：三段式蓝天渐变 + 太阳圆盘/光晕 + 静态程序化云；天空辐射贴图只烘焙一次；太阳方向同时驱动 `DirectionalLight3D`，保证可见太阳与投影一致 |
 | **环境光照** | ACES 色调映射、天空环境光、4 级联方向光阴影、克制的 SSAO、轻微辉光、指数雾 + 空气透视、对比度/饱和度调整 |
 | **松林** | 程序化低面数松树（每棵 36 个三角形：六棱树干 + 三层八边圆锥树冠）；**5200 棵**共用一个 `ArrayMesh` 与一个 `MultiMeshInstance3D`，单次绘制；按聚簇噪声、湖岸距离、海拔与坡度分布，林带成片、草甸留空 |
@@ -97,7 +97,7 @@
 ├─ scenes/
 │  └─ main.tscn                   # 唯一的场景：WorldEnvironment / Sun / Terrain / Lake / Forest / FlyCamera / HUD
 ├─ scripts/
-│  ├─ main.gd                     # 编排：生成地形与森林、注入噪声贴图、绑定可选地表细节贴图、同步太阳/天空、摆放初始机位
+│  ├─ main.gd                     # 编排：生成地形与森林、注入噪声贴图、烘焙湖面用地形高度场纹理、绑定可选地表细节贴图、同步太阳/天空、摆放初始机位
 │  ├─ terrain_generator.gd        # 地形数学：高度采样、湖岸 SDF、群山、法线与网格构建（无渲染依赖）
 │  ├─ terrain_texture_binder.gd   # 检测 assets/textures/terrain/ 下 4 层 × 3 类（albedo/normal/roughness）贴图并注入开关，逐项校验 .import/类型/mipmap；Height 暂停；缺失回退
 │  ├─ forest_builder.gd           # 松树网格 + 选点规则 + MultiMesh 构建
@@ -106,7 +106,7 @@
 ├─ shaders/
 │  ├─ terrain.gdshader            # Terrain Material 2.0：程序化底色 + 可选 Albedo/Normal/Roughness 细节（按图层权重采样；Height 暂停）
 │  ├─ terrain_normal.gdshaderinc  # 法线切线基 / Triplanar 权重·UV·法线重构（与 tools/test_normals.gdshader 共用）
-│  ├─ water.gdshader              # 深度着色 + 波纹 + 浪花
+│  ├─ water.gdshader              # 按地形高度场水深着色 + 波纹 + 浪花
 │  └─ sky.gdshader                # 渐变天空 + 太阳 + 云
 ├─ assets/textures/               # 地表贴图与预留目录（约定见 assets/textures/README.md）
 │  ├─ README.md                   # 命名规则、规格、来源与处理说明、推荐导入设置、平铺尺度说明
@@ -176,7 +176,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 [CloudValley] terrain: 385x385 vertices | elevation -28.8 .. 575.4 m | build 825–904 ms
 [CloudValley] forest: 5200 pines | build 132–135 ms
 [CloudValley] terrain detail textures: 4/12 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)
-[CloudValley] startup: 991–1042 ms（无贴图） / ~1449 ms（4 张 2048² Lossless 贴图）| camera at (55.0, 150.0, 600.0) | looking at (0.0, 35.0, -25.0)
+[CloudValley] startup: 991–1042 ms（无贴图） / ~1449–1462 ms（4 张 2048² Lossless 贴图 + 385² 湖面高度图）| camera at (55.0, 150.0, 600.0) | looking at (0.0, 35.0, -25.0)
 ```
 
 ### 5.2 画面（实际渲染并人工查看）
@@ -184,7 +184,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 通过 `tools/capture.gd` 在 1920×1080、MSAA 2x + FXAA 下渲染主场景多个机位并逐张查看（**当前为接入 4 张元宝 Albedo 贴图 + 雪面调色后的画面，`4/12 detail maps`**）：
 
 - **初始机位**：草地呈现真实细碎的草叶纹理与鲜亮浓绿，湖岸是真实的细沙卵石，环绕雪峰的岩壁带岩石纹理，雪线不再是「一刀切」的光滑白帽，而是被多频噪声打散、沿沟谷/缓坡参差分布；HUD 正常显示、无缺字/黑屏/材质丢失。见 `docs/preview.jpg`。
-- **湖岸近景**：近景沙滩为真实沙粒与卵石贴图（细尺度 + 大尺度两层混合），远处才是纯色过渡；水面渐变/波纹/浪花正常。见 `docs/preview-shore.jpg`。
+- **湖岸近景**：近景沙滩为真实沙粒与卵石贴图（细尺度 + 大尺度两层混合），远处才是纯色过渡；水面渐变/波纹/浪花正常；**此前岸边的阶梯状条纹已消除**（根因与修复见 5.5-E，**MSAA 2x 开启下实测**）。见 `docs/preview-shore.jpg`。
 - **山峰近景**（`--pose=peak`）：贴近 `(-250, -950)` 高 457.5 m 的陡峰东南侧，岩壁是 Triplanar 投影的真实花岗岩质感（不拉伸）；积雪覆盖范围比之前明显加宽（坡度阈值由「仅最平山顶」放宽到 0.58–0.94，并用噪声扰动坡度与雪线高度），雪面按漂移噪声在冷蓝白与暖白间变化。见 `docs/preview-peak.jpg`。
 - **天空机位**：太阳圆盘、光晕、蓝天渐变与程序化云正常。见 `docs/preview-sun.jpg`。
 - **无贴图回退画面**（贴图全部移走时）：与本 README 上一版截图一致，程序化草地/沙滩/岩壁/积雪照常显示。
@@ -274,6 +274,28 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 `terrain.gdshader` 删除 `edge_jitter` 及相关读取；`TerrainTextureBinder.SUSPENDED_KINDS = ["height"]`，`expected_count() = 12`；`build_world.gd` 强制 `*_height_*_on=false`；`terrain_material.tres` 保留 uniform 仅作接口占位。
 
+**E. 湖岸阶梯条纹根因修复（湖水深度改用地形高度场）**
+
+**现象**：`--pose=shore` 近岸浅水带出现一条条断续的冷色横条 / 沙色缺口（放大后是成排的深蓝短横线与青色条带交替），即此前记录的「近岸细碎水隙」。
+
+**定位过程（用 `.captures/probe_water.gd` 临时调试着色器对同一机位做隔离实验）**：
+
+| 实验 | 结果 |
+| --- | --- |
+| 隐藏湖面（`Lake.visible=false`） | 沙滩→湖床过渡平滑，无条纹 → 地形网格本身没问题 |
+| 关闭太阳阴影 | 条纹不变 → 与阴影无关 |
+| 把 `water_depth` 直接输出 | `water_depth` 在浅水带呈水平断续条带，时而远大于实际值（≥16 m）→ 问题在 `scene_depth - surface_depth` |
+| 保持 MSAA 2x，改 `filter_nearest` 采样深度纹理 | 条纹不变 → 不是线性过滤 |
+| **关闭 MSAA（`msaa_3d=0`）** | **条纹完全消失，岸线平滑**；真实主窗口（root viewport）与 SubViewport 同样复现、同样消失 |
+
+**根因**：Godot 4.8 Forward+ 开启 3D MSAA 时，透明材质里 `hint_depth_texture` 得到的屏幕深度在浅水带（地形/水面在屏幕空间几乎贴合的区域）解析出成片错误值，`water_depth = scene_depth - surface_depth` 在 0 与十几米之间跳变，`depth_alpha / depth_norm` 随之抖动 → 表现为沿屏幕横向的断续条带。与本机 RX 6600 / Vulkan 驱动组合相关，与地形、贴图和阴影无关。
+
+**修复（不牺牲 MSAA）**：湖面不再依赖屏幕深度纹理。`scripts/main.gd` 在生成地形后把 `heights` 烘焙成 385² 单通道半浮点高度图（`FORMAT_RF → FORMAT_RH`，带 mipmap，约 0.3 MB）并按 `terrain_origin / terrain_size / terrain_resolution / lake_level` 传入；`shaders/water.gdshader` 在片元里按世界 XZ 采样地形高度，`water_depth = max(lake_level − terrain_h, 0)`。这是**真实的垂直水深**，与视角、抗锯齿无关，同时去掉了一次屏幕读取（深度纹理拷贝）开销。
+
+**连带调整**：`shaders/terrain.gdshader` 中湖床颜色/沙贴图的水下过渡带从 `smoothstep(-2.0, 0.8, h)` 放宽到 `smoothstep(-6.0, 0.6, h)`（沙贴图 `smoothstep(-5.0, 0.8, h)`，`need_sand_tex` 阈值 `h > -5.0`）——湖水按真实水深变透明后，若水线以下 1 m 内就变成暗色湖床，会在岸边看起来像多了一圈黑边；放宽后浅水保留湿沙色，深水渐暗。
+
+**验证**：真实主窗口（遵循 project.godot 的 `msaa_3d=1` 即 2x MSAA，`root.get_texture().get_image()` 读回）在 `(120, 8, 290)` 机位对比修复前后：修复前阶梯条纹清晰可见；修复后岸线为「沙滩 → 白色浪花 → 透明浅水 → 青绿 → 深蓝」连续过渡，**无条纹**。`tools/capture.gd`（1920×1080，MSAA 2x + FXAA）重拍 `initial / shore / lake / high / peak / sun` 六个机位逐张查看，均无条纹、无黑边、无 shader 报错；`docs/preview*.jpg` 已更新。
+
 ### 5.6 1080p 性能
 
 运行 `godot --path . --script tools/perf_probe.gd`（1920×1080 窗口，关闭垂直同步，采样 3 秒，预热 2 秒；**不捕获鼠标**；同一台机器：Ryzen 5 5600 / RX 6600 LE 8 GB / 32 GB / Godot 4.8 / Forward+；旧提交用 `git worktree` 检出后原样复测）：
@@ -282,12 +304,14 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 | --- | --- | --- |
 | **基线** `a4017c4`（改造前，worktree 复测） | **179.5 fps**（avg 5.57 ms，p95 7.27，p99 8.31） | **179.4 fps** |
 | 修复前 `4878899`（4 张真实 2048² Albedo，每层无条件采样，`4/16`，worktree 复测） | **147.3 fps**（avg 6.79 ms，p95 8.74，p99 10.11） | **151.4 fps**（avg 6.60 ms） |
-| **修复后 `6727d15` · 4 张真实 2048² Albedo（按权重门控采样，`4/12`，本仓库当前状态）** | **163.0 fps**（avg 6.13 ms，p95 7.85，p99 9.15） | **164.9 fps**（avg 6.07 ms，p95 7.77，p99 8.78） |
+| 修复后 `6727d15` · 4 张真实 2048² Albedo（按权重门控采样，`4/12`） | 163.0 fps（avg 6.13 ms，p95 7.85，p99 9.15） | 164.9 fps（avg 6.07 ms，p95 7.77，p99 8.78） |
+| **当前 HEAD（湖水改用地形高度场后）· 4 张真实 2048² Albedo（`4/12`）** | **168.2 fps**（avg 5.94 ms，p95 7.57，p99 8.36） | **168.0 fps**（avg 5.95 ms，p95 7.51，p99 8.61） |
 | 修复后 · 无贴图（4 张 PNG 临时移走，`0/12 → procedural fallback`） | **171.0 fps**（avg 5.85 ms） | **172.2 fps** |
 | 修复后 · 12/12 全通道（4 张真实 Albedo + 8 张**临时** 512² 合成 Normal/Roughness，跑完已删） | 129.9 fps（avg 7.70 ms，p95 9.36，p99 10.17） | 132.0 fps（avg 7.58 ms） |
 
 - **门控收益**：修复后相对修复前初始机位 **+15.7 fps（+10.7%）**、高空 **+13.5 fps（+8.9%）**，两项均为同机位、同贴图、同参数的 A/B。
-- 显存（RenderingServer 报告）：基线 290.4 MB；4 张真实 2048² Lossless Albedo **403.9 MB**（+113.5 MB，含 4×21 MB 贴图与 mipmap 及导入/驱动开销）；12/12 全通道 414.9 MB；无贴图 290.4 MB。
+- **湖水改高度场后**（当前 HEAD）：初始机位 168.2 fps、高空 168.0 fps，比 `6727d15` 的 163.0 / 164.9 fps 又高约 3–5 fps，显存 **403.9 → 396.1 MB**（去掉屏幕深度纹理拷贝）；启动 1462 ms（+约 13 ms 用于烘焙 385² 高度图，噪声级）。
+- 显存（RenderingServer 报告）：基线 290.4 MB；4 张真实 2048² Lossless Albedo **403.9 MB**（+113.5 MB，含 4×21 MB 贴图与 mipmap 及导入/驱动开销）；12/12 全通道 414.9 MB；无贴图 290.4 MB；当前 HEAD **396.1 MB**。
 - 启动耗时：基线 991 ms；4 张 2048² Lossless 贴图 **1449 ms**（+约 0.46 s，同步加载 4 张 PNG 纹理）。
 - 绘制统计：基线 draw calls 27 / primitives 2,411,136；修复后 draw calls 25 / primitives 2,411,142（均为同一场景，差异来自 Godot 合并批次统计口径，未改森林 MultiMesh）。
 - **无贴图路径比基线低约 8 fps**（179.5 → 171.0，约 −4.7%）：未进一步定位，推测来自重构后 shader 分支/权重预计算的固定开销或当次运行的时钟波动；即使如此仍远高于 60 fps。
@@ -297,7 +321,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 | 类别 | 内容 |
 | --- | --- |
-| ✅ **已实际验证** | Godot 4.8 下的导入、12 个脚本解析、真实窗口启动；4 张真实 2048² Albedo（元宝生成 + 无缝化）在游戏中的实际渲染画面（initial / shore / peak / sun 四机位逐张查看，含本次雪面调色）；无贴图回退（0/12，无报错无粉屏）；15 项摄像机输入/边界行为（`4878899` 上实测，之后未改相机代码）；`test_normals.gd` 55/55（法线切线基、六面 UV、VIEW_MATRIX）；`test_binder.gd` 18/18（缺 `.import`、导入缺失/损坏、类型错误、Height 暂停等）；1080p 帧率 A/B（基线 179.5 / 修复前 147.3 / 修复后 163.0 / 无贴图 171.0 / 12/12 合成 129.9 fps，显存 403.9 MB，启动 1449 ms）；贴图绑定、`.import` mipmap 检查与 warning（4/12 真实 Albedo、0/12 空目录、12/12 合成、Height 文件被忽略） |
+| ✅ **已实际验证** | Godot 4.8 下的导入、12 个脚本解析、真实窗口启动；4 张真实 2048² Albedo（元宝生成 + 无缝化）在游戏中的实际渲染画面（initial / shore / lake / high / peak / sun 机位逐张查看，含雪面调色与湖岸修复）；无贴图回退（0/12，无报错无粉屏）；15 项摄像机输入/边界行为（`4878899` 上实测，之后未改相机代码）；`test_normals.gd` 55/55（法线切线基、六面 UV、VIEW_MATRIX）；`test_binder.gd` 18/18（缺 `.import`、导入缺失/损坏、类型错误、Height 暂停等）；湖岸条纹根因定位（隐藏湖面/关阴影/输出水深/nearest/关 MSAA 五组隔离实验）与修复后真实主窗口 MSAA 2x 下无条纹；1080p 帧率 A/B（基线 179.5 / 修复前 147.3 / 门控后 163.0 / 高度场后 168.2 / 无贴图 171.0 / 12/12 合成 129.9 fps，显存 396.1 MB，启动 1462 ms）；贴图绑定、`.import` mipmap 检查与 warning（4/12 真实 Albedo、0/12 空目录、12/12 合成、Height 文件被忽略） |
 | ⚠️ **未验证** | Normal / Roughness 的**真实贴图**（当前仓库没有这 8 张图）：切线基与采样方向已由 55 项数值断言覆盖，但没有用真实法线贴图看过实际受光观感（如凹凸朝向是否顺眼、`normal_texture_strength=1.0` 是否过强）；Roughness 真实贴图的观感同样未核对；贴图平铺尺度（6/14/5/12 m）只在当前四机位看过，未穷举所有近景；雪面调色后未重跑 `test_camera.gd`（相机代码未变，仅未重跑） |
 | ⚠️ **推断（有据）** | 「普通中端电脑 1080p」目标：本机 RX 6600 LE 上 163–165 fps（4 张真实贴图），按此推断中端独显/较新的核显应能维持 60 fps 左右，但**没有**在真正的“普通中端电脑”上实测；也没有测试 60 Hz 垂直同步/全屏下的长期稳定性 |
 | ⚠️ **仅理论兼容** | Godot 4.0–4.7：代码只用 Godot 4 语法并避开 4.8 专有接口，但未在这些版本实测（含 `bool` uniform、sampler 函数参数、`#include` 相对/绝对路径、16+ 采样器是否在各版本/渲染后端一致编译）；只有 4.8 Forward+ 实测过；其他 Windows 版本、非 Windows 系统未测试 |
@@ -319,7 +343,8 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 - 贴图导入注意：Godot 4.8 默认 PNG 导入是 `mipmaps/generate=false`，直接放入 PNG 会被 `TerrainTextureBinder` 警告「未启用 mipmaps/generate」并照常加载（远处可能闪烁）；请按 `assets/textures/README.md` 勾选 Mipmaps 后重新导入。文件存在但未 `--import` 时 binder 只给 warning 并跳过，不报错。
 - **画面偏鲜亮**：按当前偏好保留元宝贴图的鲜亮色彩（`*_albedo_tint = (1,1,1)`、`detail_tint_strength=0.5`），草地为高饱和浓绿；若以后想要更灰暗写实的调性，调小 `*_albedo_tint` 即可，无需改代码。
 - Normal / Roughness 接口：切线基、六面 UV 与 `VIEW_MATRIX` 转换已由 `tools/test_normals.gd` 的 55 项数值断言覆盖（`6727d15` 起与 `terrain.gdshader` 共用 `terrain_normal.gdshaderinc`），但**尚无真实 Normal 贴图做观感验收**；接入真实贴图后若受光方向看起来相反，在导入设置里翻转绿通道或调整 `normal_texture_strength`。Height 通道已暂停：shader 不读取、binder 不绑定（只 warning），`height_edge_strength` 仅保留占位。
-- **近岸细碎水隙（预先存在，非本次引入）**：贴近南岸的低机位（如 `--pose=shore` 画面右下角、或站在沙滩上俯视浅水）可以看到地形微噪声与 `y = 0` 水平面相交形成的细碎横向水隙；在基线提交 `a4017c4` 上用同一机位可以复现，与地形材质改动无关，本次没有改动水/地形生成逻辑。
+- **MSAA 与屏幕深度纹理的坑（已修复，记录备查）**：Godot 4.8 Forward+ 开 3D MSAA 时，透明材质里用 `hint_depth_texture` 读到的屏幕深度在地形/水面贴近的浅水带会解析出成片错误值（`water_depth` 在 0 与十几米间跳变），曾导致湖岸出现一条条断续条纹；关闭 MSAA 即消失。现在的湖水深度改用运行时烘焙的地形高度场纹理（0.3 MB，见 5.5-E），与 MSAA 无关；以后若再加依赖屏幕深度/屏幕纹理的透明效果（如折射、水下雾），需先在 MSAA 2x/4x 下验证是否踩同一坑。MSAA 本身仍保持 2x（`project.godot` 的 `msaa_3d=1`）+ FXAA。
+- **近岸水线细节**：湖水不再用屏幕深度后，岸线由高度场（385² 网格、带 mipmap 的双线性采样）决定，与地形网格的三角插值存在亚厘米～分米级差异；水线处 alpha 趋近 0，实测各机位无可见缝隙。浅水区俯视时透过水面能看到低面数湖床的细微分面感（7.29 m 网格），属于网格精度限制。
 - 地面**没有物理碰撞**，摄像机只通过高度回调保持在地形/水面以上 1.8 m；可以穿过松树。
 - 湖面是一整张 `y = 0` 的平面，依赖深度纹理做浅水渐变与浪花；没有平面反射、屏幕空间反射或折射，倒影只做了天空色菲涅尔近似。
 - 天空的云是**静态**的（为了让天空辐射只烘焙一次、运行时几乎零开销）；没有昼夜循环、天气、体积云、动态风吹树摇。
@@ -382,6 +407,7 @@ godot --path . --script tools/perf_probe.gd
 - **Terrain Material 2.0 用「程序化底色 + 可选贴图叠加」而不是替换**：底色永远保留，既保证贴图缺失时画面与之前一致，也让海拔干湿渐变、雪线/湖岸过渡等大尺度逻辑继续生效；贴图只负责近景细节与主体颜色。`tint_from()` 把程序化色相按 `detail_tint_strength`（默认 0.5）温和叠到贴图上；另有每层 `*_albedo_tint`（默认白色 = 不改色）作为压暗/去饱和/偏色的调色旋钮，当前保持元宝原图的鲜艳色彩。
 - **网格没有 UV，所以全部用世界坐标投影**：草/沙/雪用世界 XZ 双尺度平铺（细尺度 1× + 旋转 90° 的粗尺度 `0.31×`，按宏噪声在 0.35±0.125 间混合，打散规则重复）；岩壁用 Triplanar 三向投影（权重 `pow(|n|, 6)` 归一化），陡壁不拉伸、三个朝向各带不同 UV 偏移。
 - **法线必须按切线基重建，而不是直接拼世界轴**（`6727d15` 起）：每个投影面有固定基 `T,B,N`（满足 T×B=N），负向面用同一个 `s = sign(n)` 同时镜像 UV 与法线，地面从 `+X` 正交投影到切平面得 T、`B=N×T`。实现集中在 `shaders/terrain_normal.gdshaderinc` 一份，游戏 shader 与 `tools/test_normals.gdshader` 共用，避免两处漂移；55 项断言可在任意改动后一键复跑。
+- **湖水深度用地形高度场，而不是屏幕深度纹理**：`main.gd` 把生成网格时的 `heights` 烘焙成 385² 半浮点高度图（约 0.3 MB，带 mipmap）传给 `water.gdshader`，`water_depth = 湖面高度 − 该点地形高度`。好处：真实垂直水深、与视角/抗锯齿无关、省掉一次屏幕深度读取（约 +3–5 fps、显存 −7.8 MB），并避开 MSAA 下屏幕深度解析错误的坑（5.5-E）；代价是高度场只在地形网格分辨率上精确（7.29 m 网格 + 双线性），岸线亚像素级位置与三角网格略有出入（alpha→0 处不可见）。
 - **贴图开关用 `bool` uniform + 分支，并按图层权重门控（`w > 0.004`）**：缺贴图时开关为 `false`，逐像素零采样；有贴图时也只在对应图层实际参与混合时才采样（开局视角约 +11% 帧率，见 5.6）。各层采样次数确定：Albedo 草/沙/雪各 2 次、岩石 3 次；Normal 1/1/1/3 次；Roughness 1/1/1/3 次。Height 通道按 PR 审查意见暂停、不采样。
 - **不提交占位图**：12 项贴图接口（4 层 × albedo/normal/roughness）先用本地临时合成贴图验证（跑完即删，git 历史里不存在），之后才接入元宝真实生成的 4 张 Albedo 并提交；Height 4 项暂停，预留命名但不会被读取。
 - **贴图导入设置随仓库提交**：`.import` 固定 Lossless + mipmaps + `detect_3d/compress_to=0`，避免编辑器自动改成 VRAM 压缩导致 `.import` 漂移或 Mipmap 被关。

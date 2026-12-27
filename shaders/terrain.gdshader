@@ -196,7 +196,7 @@ void fragment() {
 	// 只在图层确实参与混合时采样贴图（开关为 uniform bool，权重阈值为粗粒度，区域稳定）。
 	bool tex_on = albedo_texture_strength > 0.001;
 	bool need_grass_tex = grass_albedo_on && tex_on && (w_grass > LAYER_EPS || (w_rock > LAYER_EPS && moss_mix > 0.0));
-	bool need_sand_tex = sand_albedo_on && tex_on && w_sand > LAYER_EPS && h > -2.0;
+	bool need_sand_tex = sand_albedo_on && tex_on && w_sand > LAYER_EPS && h > -5.0;
 	bool need_rock_tex = rock_albedo_on && tex_on && w_rock > LAYER_EPS;
 	bool need_snow_tex = snow_albedo_on && tex_on && w_snow > LAYER_EPS;
 
@@ -216,13 +216,15 @@ void fragment() {
 	// ---------- 湖岸沙滩与水下湖床 ----------
 	vec3 sand = sand_color * mix(0.88, 1.06, fine);
 	if (need_sand_tex) {
-		// 只把贴图混入露出水面的沙面（smoothstep(-2, 0.8, h) 与下面的湖床过渡一致），
-		// 水下湖床保持 lakebed_color 原逻辑。
+		// 沙面贴图：露出水面的沙滩 + 浅水湖底（湖水现在按真实垂直水深变透明，浅水能看清沙底）；
+		// 更深处渐变为 lakebed_color，不再采样沙贴图。
 		vec3 tex_sand = ground_detail(sand_albedo_tex, p, uv_sand, macro_b);
-		float dry = smoothstep(-2.0, 0.8, h) * albedo_texture_strength;
+		float dry = smoothstep(-5.0, 0.8, h) * albedo_texture_strength;
 		sand = mix(sand, tex_sand * sand_albedo_tint * tint_from(sand_color), dry);
 	}
-	sand = mix(lakebed_color, sand, smoothstep(-2.0, 0.8, h));
+	// 浅水湖底保留湿沙色，向深水逐渐过渡到湖床色（过渡带从 -2 m 放宽到 -6 m：
+	// 否则水线以下 1 m 内就变成暗色湖床，透过清澈浅水看会像岸边多了一圈黑边）。
+	sand = mix(lakebed_color, sand, smoothstep(-6.0, 0.6, h));
 	vec3 base = mix(grass, sand, beach);
 
 	// ---------- 岩壁 ----------
