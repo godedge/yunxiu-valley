@@ -74,9 +74,9 @@
 
 | 元素 | 实现概要 |
 | --- | --- |
-| **地形** | 2800 m × 2800 m 的单张程序化网格；默认 385×385 顶点（约 14.8 万顶点 / 29.5 万三角形，约 7.29 m 网格间距）；高程范围约 **−28.8 m ~ 575.4 m** |
+| **地形** | 2800 m × 2800 m 的单张程序化网格；默认 385×385 顶点（约 14.8 万顶点 / 29.5 万三角形，约 7.29 m 网格间距）；高程范围约 **−28.8 m ~ 683.1 m** |
 | **山谷与湖盆** | 四个圆形湖湾做平滑并集（`smin`）再叠加低频域扭曲，形成有湖湾、半岛的不规则湖岸；湖心平滑下切约 31 m，湖面固定在 `y = 0` |
-| **环绕群山** | 宽缓山脚 `smoothstep` × 方位调制（北高南低，留出南侧观景缺口）× 大尺度隆起噪声 × 域扭曲后的脊状多重分形（Ridged Multifractal）；山脊自然错落，有主峰、垭口与余脉 |
+| **环绕群山** | 「山体 massif + 脊线场」分层算法（见 §8 设计取舍）：宽缓山脚 `smoothstep(430, 1080, r)` × 方位调制（北高南低，留出南侧观景缺口）× 大尺度隆起 × 3 八度平滑 fBm 山体（约 1 km 尺度）× 域扭曲后单八度 simplex 做 `1−|n|` 折叠得到的连续脊线网络（`pow(ridge, 0.72)` 摊宽峰顶）；再叠幅度受限的支脊/冲沟与细肋（约 300 m / 150 m 波长）。山系有主峰、支脊、鞍部与余脉，圆顶/金字塔式山峰取代了旧版的针状尖峰；实测最高约 683 m |
 | **地形材质** | 自写 `terrain.gdshader`（Terrain Material 2.0）：**程序化底色永远启用** —— 按海拔 + 坡度 + 四层噪声混合 草地 / 沙滩 / 湖床 / 岩壁 / 积雪，运行时生成 512² 无缝噪声贴图；其上叠加**可选细节贴图**（`assets/textures/terrain/<layer>_<kind>.png`）—— 草/沙/雪用地表世界 XZ 双尺度平铺 Albedo，岩石用 Triplanar 三向投影 Albedo。**当前仓库已有 4 张 Albedo**（`grass/rock/sand/snow_albedo.png`，元宝 AI 生成 → 无缝化 → 2048²）。启用通道为 **4 层 × 3 类 = 12 项**（albedo / normal / roughness），启动日志为 `4/12 detail maps`；只在对应图层权重参与混合时才采样该层贴图。**Height 通道按 PR 审查意见暂停**（shader 保留 `*_height_*` uniform 声明但不读取、binder 不绑定并给 warning），Normal / Roughness 目前无真实贴图、走扁法线 + 标量粗糙度的默认值；把 PNG 全部删掉也会自动回退为纯程序化材质 |
 | **湖泊** | 自写 `water.gdshader`：读取运行时烘焙的**地形高度场纹理**，按「湖面高度 − 该点地形高度」得到**真实垂直水深**，混合浅水青绿→深水蓝、透明度、菲涅尔天空色、双层动态法线波纹、太阳高光与岸边浪花；`PlaneMesh` 位于 `y=0`（不再读取屏幕深度纹理，原因见 5.5-E） |
 | **天空与太阳** | 自写 `sky.gdshader`：三段式蓝天渐变 + 太阳圆盘/光晕 + 静态程序化云；天空辐射贴图只烘焙一次；太阳方向同时驱动 `DirectionalLight3D`，保证可见太阳与投影一致 |
@@ -173,7 +173,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 启动日志（多次运行波动范围）：
 
 ```text
-[CloudValley] terrain: 385x385 vertices | elevation -28.8 .. 575.4 m | build 825–904 ms
+[CloudValley] terrain: 385x385 vertices | elevation -28.8 .. 683.1 m | build 825–945 ms
 [CloudValley] forest: 5200 pines | build 132–135 ms
 [CloudValley] terrain detail textures: 4/12 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)
 [CloudValley] startup: 991–1042 ms（无贴图） / ~1449–1462 ms（4 张 2048² Lossless 贴图 + 385² 湖面高度图）| camera at (55.0, 150.0, 600.0) | looking at (0.0, 35.0, -25.0)
@@ -185,7 +185,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 - **初始机位**：草地呈现真实细碎的草叶纹理与鲜亮浓绿，湖岸是真实的细沙卵石，环绕雪峰的岩壁带岩石纹理，雪线不再是「一刀切」的光滑白帽，而是被多频噪声打散、沿沟谷/缓坡参差分布；HUD 正常显示、无缺字/黑屏/材质丢失。见 `docs/preview.jpg`。
 - **湖岸近景**：近景沙滩为真实沙粒与卵石贴图（细尺度 + 大尺度两层混合），远处才是纯色过渡；水面渐变/波纹/浪花正常；**此前岸边的阶梯状条纹已消除**（根因与修复见 5.5-E，**MSAA 2x 开启下实测**）。见 `docs/preview-shore.jpg`。
-- **山峰近景**（`--pose=peak`）：贴近 `(-250, -950)` 高 457.5 m 的陡峰东南侧，岩壁是 Triplanar 投影的真实花岗岩质感（不拉伸）；积雪覆盖范围比之前明显加宽（坡度阈值由「仅最平山顶」放宽到 0.58–0.94，并用噪声扰动坡度与雪线高度），雪面按漂移噪声在冷蓝白与暖白间变化。见 `docs/preview-peak.jpg`。
+- **山峰近景**（`--pose=peak`）：贴近 `(-250, -950)` 高约 394.6 m 的雪峰东南侧，峰顶为圆润的雪脊、陡处露出 Triplanar 投影的花岗岩质感（不拉伸）；积雪覆盖范围比旧版明显加宽（坡度阈值放宽 + 噪声扰动坡度与雪线高度），雪面按漂移噪声在冷蓝白与暖白间变化。见 `docs/preview-peak.jpg`。
 - **天空机位**：太阳圆盘、光晕、蓝天渐变与程序化云正常。见 `docs/preview-sun.jpg`。
 - **无贴图回退画面**（贴图全部移走时）：与本 README 上一版截图一致，程序化草地/沙滩/岩壁/积雪照常显示。
 - **高空俯视/其他机位**（仅本地检查，未全部提交）：能够看到完整的山谷、松林分布、环山轮廓与地图边界；山体轮廓连续、无破面/反向剔除。
@@ -202,7 +202,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 | 导入 | Lossless（`compress/mode=0`）、`mipmaps/generate=true`、`detect_3d/compress_to=0`（均在 `.import` 中提交）；4 张 PNG 合计约 31.6 MB |
 | 绑定 | 启动日志 `4/12 detail maps (grass_albedo.png, rock_albedo.png, sand_albedo.png, snow_albedo.png)`，真实窗口 / 四张截图全部无 shader 报错或 warning |
 | 真实贴图下的观感调校 | 保持元宝原图的鲜亮色彩：`grass/rock/sand/snow_albedo_tint` = `(1,1,1)`、`detail_tint_strength=0.5`、`albedo_texture_strength=1.0`；草地 6 m、岩石 14 m、沙 5 m、**雪 12 m** 平铺 |
-| 雪面观感调色（`6727d15` 之后的未提交改动，随本次提交入库） | ① 雪线不再只看海拔：`snow_alt = h + 三频噪声抖动 (±23/+9/+14 m)`，过渡带 `smoothstep(snow_line-30, snow_line+45)`；② 坡度阈值由 `smoothstep(0.48, 0.78, slope+细噪声)` 放宽为 `1 - smoothstep(0.58, 0.94, slope + 中/细/斑驳噪声)`；③ 加 `snow_break` 噪声掩码（最强降雪覆盖 ~64%–100%）；④ 雪贴图按漂移噪声在冷蓝白 `(0.78,0.82,0.90)` 与暖白 `(0.94,0.95,0.97)` 间变化；⑤ `snow_roughness 0.62→0.80`、`snow_tile_size 16→12 m`；⑥ `SPECULAR` 改为 `mix(0.22, 0.32, snow_mask)`（原固定 0.40），减少雪面塑料高光。统计：旧阈值下 `h>260` 的 1186 个采样点里 `slope>0.8` 占 379（雪几乎只留在山尖），平均 `snow_mask` 仅 0.0065 vs `rock_mask` 0.1767 |
+| 雪面观感调色（`6727d15` 之后的未提交改动，随本次提交入库） | ① 雪线不再只看海拔：`snow_alt = h + 三频噪声抖动 (±23/+9/+14 m)`，过渡带 `smoothstep(snow_line-30, snow_line+45)`；② 坡度阈值由 `smoothstep(0.48, 0.78, slope+细噪声)` 逐步放宽为 `1 - smoothstep(0.50, 0.86, snow_slope)`（`snow_slope = slope + 中/斑驳/细噪声`；山体换成更缓的圆顶后，岩面坡度阈值也同步从 `0.30–0.56` 微调到 `0.26–0.52`，避免整座山被雪糊白）；③ 加 `snow_break` 噪声掩码（最强降雪覆盖 ~64%–100%）；④ 雪贴图按漂移噪声在冷蓝白 `(0.78,0.82,0.90)` 与暖白 `(0.94,0.95,0.97)` 间变化；⑤ `snow_roughness 0.62→0.80`、`snow_tile_size 16→12 m`；⑥ `SPECULAR` 改为 `mix(0.22, 0.32, snow_mask)`（原固定 0.40），减少雪面塑料高光。统计：旧阈值下 `h>260` 的 1186 个采样点里 `slope>0.8` 占 379（雪几乎只留在山尖），平均 `snow_mask` 仅 0.0065 vs `rock_mask` 0.1767 |
 | 未提供的 8 张 | Normal / Roughness 仍为 0/8：shader 走扁法线 + 标量粗糙度分支（默认值） |
 | Height 4 张 | 按 PR 审查意见**暂停**：binder 不绑定、`*_height_*_on=false`；即使放入 `*_height.png` 也只会产生 warning 并被忽略，shader 保留 uniform 声明但不读取 |
 
@@ -296,6 +296,31 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 **验证**：真实主窗口（遵循 project.godot 的 `msaa_3d=1` 即 2x MSAA，`root.get_texture().get_image()` 读回）在 `(120, 8, 290)` 机位对比修复前后：修复前阶梯条纹清晰可见；修复后岸线为「沙滩 → 白色浪花 → 透明浅水 → 青绿 → 深蓝」连续过渡，**无条纹**。`tools/capture.gd`（1920×1080，MSAA 2x + FXAA）重拍 `initial / shore / lake / high / peak / sun` 六个机位逐张查看，均无条纹、无黑边、无 shader 报错；`docs/preview*.jpg` 已更新。
 
+**F. 群山轮廓重构（去除针状尖峰）**
+
+用户反馈「山的轮廓不自然，哪有那么尖的山？」。
+
+**根因**：旧 `_mountain_height` 用 5 个八度 `FRACTAL_RIDGED`（基频 0.00142）+ `pow(ridge, 1.35)` + 高频 `fine` 项 ±22 m。ridged 分形的每个八度都做一次 `|n|` 折叠，折叠出的 1D 脊线在每个峰顶叠加一层尖角，再乘指数放大峰顶对比：255 m 以上的落差集中在宽 100–200 m 的尖脊上（坡度远超 60°），于是成为一排互不相连的针状尖刺。
+
+**调研**（WebSearch）主流高质量做法的共识是「分层噪声定大势 + 侵蚀」：
+
+- Inigo Quilez 的 derivative-erosion FBM：按累积梯度 `1/(1+dot(d,d))` 抑制陡处细节，令山体自然收分；
+- Sebastian Lague / 常见 heightmap 流水线：粒子水力侵蚀刻出沟谷与山脊线，**热力侵蚀**（坡度超过休止角就把物质滑到坡脚）把尖锐山脊磨缓、堆出碎石坡（参考 `ivfproc::erodeThermal`、methodox 程序化地形工具箱的「生成脊状多重分形 → 水力侵蚀」流程）；
+- 地形工具通用层序：低频大山（趋势）+ 高频小细节 + 域扭曲，而不是一次叠加。
+
+**本次实现**（`scripts/terrain_generator.gd::_mountain_height`；不引入 GPU 侵蚀模拟，保持建网约 1 s）：
+
+1. `_massif`：3 八度平滑 fBm（freq 0.00095、gain 0.45）→ 一座座浑圆山体（约 1 km 尺度），`massif_h = 46 + 168·massif·(0.52+0.48·uplift_tall)`；
+2. `_ridge_main`：**单八度**平滑 simplex（freq 0.00112）做 `1−|n|` 折叠 → 连续、分叉的脊线网络（`n≈0` 的等值线），经 74 m 域扭曲；
+3. 剖面 `ridge = smoothstep(0.30, 1.0, pow(clamp(1−|n|), 0.72))`：幂次 < 1 把峰顶摊宽成圆顶/金字塔形；`ridge_h = (34 + 140·uplift_tall)·ridge`；
+4. 支脊/冲沟 `_ridge_fine`（freq 0.0034、2 八度）折叠，`(18 + 46·uplift_tall)·spur·(0.30+0.70·ridge)`：约 300 m 波长、≤64 m 振幅（纵横比 ~0.2）；
+5. 细肋（约 150 m 波长）≤16 m；圆润 surface swell ±10 m；
+6. 山脚 `smoothstep(430, 1080, r)`（原 430–960），山脚更缓。
+
+**验证**：高程范围 **−28.8 ~ 683.1 m**（原 −28.8 ~ 575.4 m）；建网 **931–945 ms**（原 825–904 ms）；`initial / shore / peak / sun` 四机位重拍（另看 `lake / high / ridge`），逐张确认山体为宽底圆顶/金字塔式雪峰，带主脊、支脊与鞍部，不再有针状尖刺；雪面坡度阈值同步微调（`snow_flatness` 0.50–0.86、`rock_by_slope` 0.26–0.52），避免圆润山体被雪整片糊白。`docs/preview*.jpg` 全部更新。
+
+⚠️ 局限：这是解析式山体，不是物理侵蚀模拟——近景雪面仍偏干净，缺少碎石坡/冰川槽谷/裸岩带；若继续提升，下一步是在网格高度场上加 30–60 轮热力侵蚀（GDScript 下约 +1–2 s 启动）或 GPU 粒子水力侵蚀。
+
 ### 5.6 1080p 性能
 
 运行 `godot --path . --script tools/perf_probe.gd`（1920×1080 窗口，关闭垂直同步，采样 3 秒，预热 2 秒；**不捕获鼠标**；同一台机器：Ryzen 5 5600 / RX 6600 LE 8 GB / 32 GB / Godot 4.8 / Forward+；旧提交用 `git worktree` 检出后原样复测）：
@@ -321,7 +346,7 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 | 类别 | 内容 |
 | --- | --- |
-| ✅ **已实际验证** | Godot 4.8 下的导入、12 个脚本解析、真实窗口启动；4 张真实 2048² Albedo（元宝生成 + 无缝化）在游戏中的实际渲染画面（initial / shore / lake / high / peak / sun 机位逐张查看，含雪面调色与湖岸修复）；无贴图回退（0/12，无报错无粉屏）；15 项摄像机输入/边界行为（`4878899` 上实测，之后未改相机代码）；`test_normals.gd` 55/55（法线切线基、六面 UV、VIEW_MATRIX）；`test_binder.gd` 18/18（缺 `.import`、导入缺失/损坏、类型错误、Height 暂停等）；湖岸条纹根因定位（隐藏湖面/关阴影/输出水深/nearest/关 MSAA 五组隔离实验）与修复后真实主窗口 MSAA 2x 下无条纹；1080p 帧率 A/B（基线 179.5 / 修复前 147.3 / 门控后 163.0 / 高度场后 168.2 / 无贴图 171.0 / 12/12 合成 129.9 fps，显存 396.1 MB，启动 1462 ms）；贴图绑定、`.import` mipmap 检查与 warning（4/12 真实 Albedo、0/12 空目录、12/12 合成、Height 文件被忽略） |
+| ✅ **已实际验证** | Godot 4.8 下的导入、12 个脚本解析、真实窗口启动；4 张真实 2048² Albedo（元宝生成 + 无缝化）在游戏中的实际渲染画面（initial / shore / lake / high / peak / sun 机位逐张查看，含雪面调色与湖岸修复）；无贴图回退（0/12，无报错无粉屏）；15 项摄像机输入/边界行为（`4878899` 上实测，之后未改相机代码）；`test_normals.gd` 55/55（法线切线基、六面 UV、VIEW_MATRIX）；群山重构（分层 massif + 折叠脊线：最高 683.1 m、建网 931–945 ms、六机位目视无针状尖峰）；`test_binder.gd` 18/18（缺 `.import`、导入缺失/损坏、类型错误、Height 暂停等）；湖岸条纹根因定位（隐藏湖面/关阴影/输出水深/nearest/关 MSAA 五组隔离实验）与修复后真实主窗口 MSAA 2x 下无条纹；1080p 帧率 A/B（基线 179.5 / 修复前 147.3 / 门控后 163.0 / 高度场后 168.2 / 无贴图 171.0 / 12/12 合成 129.9 fps，显存 396.1 MB，启动 1462 ms）；贴图绑定、`.import` mipmap 检查与 warning（4/12 真实 Albedo、0/12 空目录、12/12 合成、Height 文件被忽略） |
 | ⚠️ **未验证** | Normal / Roughness 的**真实贴图**（当前仓库没有这 8 张图）：切线基与采样方向已由 55 项数值断言覆盖，但没有用真实法线贴图看过实际受光观感（如凹凸朝向是否顺眼、`normal_texture_strength=1.0` 是否过强）；Roughness 真实贴图的观感同样未核对；贴图平铺尺度（6/14/5/12 m）只在当前四机位看过，未穷举所有近景；雪面调色后未重跑 `test_camera.gd`（相机代码未变，仅未重跑） |
 | ⚠️ **推断（有据）** | 「普通中端电脑 1080p」目标：本机 RX 6600 LE 上 163–165 fps（4 张真实贴图），按此推断中端独显/较新的核显应能维持 60 fps 左右，但**没有**在真正的“普通中端电脑”上实测；也没有测试 60 Hz 垂直同步/全屏下的长期稳定性 |
 | ⚠️ **仅理论兼容** | Godot 4.0–4.7：代码只用 Godot 4 语法并避开 4.8 专有接口，但未在这些版本实测（含 `bool` uniform、sampler 函数参数、`#include` 相对/绝对路径、16+ 采样器是否在各版本/渲染后端一致编译）；只有 4.8 Forward+ 实测过；其他 Windows 版本、非 Windows 系统未测试 |
@@ -337,7 +362,8 @@ godot --headless --path "<项目目录>" --script tools/build_world.gd
 
 **场景与渲染**
 
-- 这是**风格化**自然景观（低面数松树、程序化色块、喀斯特式陡峭山峰），不是照片级写实；默认网格约 7.29 m，极近处能看到沙滩边缘与树冠的多边形感。
+- 这是**风格化**自然景观（低面数松树、程序化色块、雪山），不是照片级写实；默认网格约 7.29 m，极近处能看到沙滩边缘与树冠的多边形感。
+- **群山没有做物理侵蚀模拟**：当前山体是「massif fBm + 折叠脊线场 + 受限支脊/细肋」的解析式组合（建网约 0.9 s），不是水力/热力侵蚀迭代；山峰轮廓已从针状尖刺改为圆顶/金字塔式山体，但近看雪面偏干净，缺少真实侵蚀形成的碎石坡、冰川槽谷与裸岩带，这是后续可继续提升的方向（可在网格高度场上加几十轮热力侵蚀或粒子水力侵蚀，代价是启动时间增加）。
 - **地表贴图为 AI 生成 + 后处理**：4 张 Albedo 由元宝（混元）文生图得到 1536² 原图，经 cross-fade 无缝化 + Lanczos 放大到 2048²（详见 `assets/textures/README.md` 与 5.3）；细节只在近景可见，远景由 mipmap 呈现平均色；目前没有 Normal / Roughness 真实贴图（走扁法线 + 标量粗糙度默认值），Height 通道按审查意见暂停。
 - **积雪仍是风格化近似**：雪线已改为「高度 + 三频噪声 + 放宽后的坡度阈值 + 斑驳掩码」，雪面按漂移噪声在冷蓝白/暖白间变化（`snow_roughness 0.80`、`snow_tile_size 12 m`），不再是「光滑白山尖」；但远景雪坡仍可见沿噪声走向的冷蓝白条带，达不到真实雪面的颗粒与风蚀质感，这是当前着色器噪声尺度 + 单张雪贴图决定的上限，后续如需更真需要重做雪面噪声/增加位移或第二层细节。
 - 贴图导入注意：Godot 4.8 默认 PNG 导入是 `mipmaps/generate=false`，直接放入 PNG 会被 `TerrainTextureBinder` 警告「未启用 mipmaps/generate」并照常加载（远处可能闪烁）；请按 `assets/textures/README.md` 勾选 Mipmaps 后重新导入。文件存在但未 `--import` 时 binder 只给 warning 并跳过，不报错。
@@ -407,6 +433,7 @@ godot --path . --script tools/perf_probe.gd
 - **Terrain Material 2.0 用「程序化底色 + 可选贴图叠加」而不是替换**：底色永远保留，既保证贴图缺失时画面与之前一致，也让海拔干湿渐变、雪线/湖岸过渡等大尺度逻辑继续生效；贴图只负责近景细节与主体颜色。`tint_from()` 把程序化色相按 `detail_tint_strength`（默认 0.5）温和叠到贴图上；另有每层 `*_albedo_tint`（默认白色 = 不改色）作为压暗/去饱和/偏色的调色旋钮，当前保持元宝原图的鲜艳色彩。
 - **网格没有 UV，所以全部用世界坐标投影**：草/沙/雪用世界 XZ 双尺度平铺（细尺度 1× + 旋转 90° 的粗尺度 `0.31×`，按宏噪声在 0.35±0.125 间混合，打散规则重复）；岩壁用 Triplanar 三向投影（权重 `pow(|n|, 6)` 归一化），陡壁不拉伸、三个朝向各带不同 UV 偏移。
 - **法线必须按切线基重建，而不是直接拼世界轴**（`6727d15` 起）：每个投影面有固定基 `T,B,N`（满足 T×B=N），负向面用同一个 `s = sign(n)` 同时镜像 UV 与法线，地面从 `+X` 正交投影到切平面得 T、`B=N×T`。实现集中在 `shaders/terrain_normal.gdshaderinc` 一份，游戏 shader 与 `tools/test_normals.gdshader` 共用，避免两处漂移；55 项断言可在任意改动后一键复跑。
+- **群山用「山体 massif + 折叠脊线场」分层构造，而不是 ridged multifractal 直接乘高度**：前者是 5 个八度 ridged × `pow(ridge, 1.35)`，每个八度的峰顶折叠叠加指数放大 → 针状尖刺（见 5.5-F）；后者是「3 八度平滑 fBm 山体 + 单八度 simplex `1−|n|` 折叠成连续脊线网络（`pow 0.72` 摊宽峰顶）+ 幅度受限于波长 1/5 的支脊/细肋」，非 ridged 八度不再层层叠角。参考 Inigo Quilez 的 derivative-erosion FBM、Sebastian Lague 的「噪声生成 + 水力/热力侵蚀」流程与地形工具的「低频大势 + 高频细节」层序；我们没上真实侵蚀模拟（启动时间预算），保留为进一步提升点。
 - **湖水深度用地形高度场，而不是屏幕深度纹理**：`main.gd` 把生成网格时的 `heights` 烘焙成 385² 半浮点高度图（约 0.3 MB，带 mipmap）传给 `water.gdshader`，`water_depth = 湖面高度 − 该点地形高度`。好处：真实垂直水深、与视角/抗锯齿无关、省掉一次屏幕深度读取（约 +3–5 fps、显存 −7.8 MB），并避开 MSAA 下屏幕深度解析错误的坑（5.5-E）；代价是高度场只在地形网格分辨率上精确（7.29 m 网格 + 双线性），岸线亚像素级位置与三角网格略有出入（alpha→0 处不可见）。
 - **贴图开关用 `bool` uniform + 分支，并按图层权重门控（`w > 0.004`）**：缺贴图时开关为 `false`，逐像素零采样；有贴图时也只在对应图层实际参与混合时才采样（开局视角约 +11% 帧率，见 5.6）。各层采样次数确定：Albedo 草/沙/雪各 2 次、岩石 3 次；Normal 1/1/1/3 次；Roughness 1/1/1/3 次。Height 通道按 PR 审查意见暂停、不采样。
 - **不提交占位图**：12 项贴图接口（4 层 × albedo/normal/roughness）先用本地临时合成贴图验证（跑完即删，git 历史里不存在），之后才接入元宝真实生成的 4 张 Albedo 并提交；Height 4 项暂停，预留命名但不会被读取。

@@ -168,7 +168,7 @@ void fragment() {
 	float beach = 1.0 - smoothstep(beach_level, beach_level + 1.6, h);
 
 	// 岩壁：陡坡或高海拔处露出岩石（水下湖床不铺岩石）
-	float rock_by_slope = smoothstep(0.30, 0.56, slope + (mid - 0.5) * 0.18);
+	float rock_by_slope = smoothstep(0.26, 0.52, slope + (mid - 0.5) * 0.18);
 	float rock_by_height = smoothstep(treeline - 35.0, treeline + 65.0, h + (macro_b - 0.5) * 55.0);
 	float rock_mask = clamp(max(rock_by_slope, rock_by_height), 0.0, 1.0);
 	rock_mask *= smoothstep(-1.0, 4.0, h + 2.0);
@@ -179,7 +179,7 @@ void fragment() {
 	float snow_alt = h + (macro_b - 0.5) * 46.0 + (mid - 0.5) * 18.0 + (macro_a - 0.5) * 28.0;
 	float snow_by_height = smoothstep(snow_line - 30.0, snow_line + 45.0, snow_alt);
 	float snow_slope = slope + (mid - 0.5) * 0.34 + (mottle - 0.5) * 0.26 + (fine - 0.5) * 0.08;
-	float snow_flatness = 1.0 - smoothstep(0.58, 0.94, snow_slope);
+	float snow_flatness = 1.0 - smoothstep(0.50, 0.86, snow_slope);
 	float snow_break = smoothstep(0.22, 0.64, mottle * 0.55 + mid * 0.45);
 	float snow_mask = clamp(snow_by_height * snow_flatness * mix(0.64, 1.0, snow_break), 0.0, 1.0);
 

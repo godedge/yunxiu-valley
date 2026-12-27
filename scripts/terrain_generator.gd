@@ -20,6 +20,8 @@ var _small: FastNoiseLite
 var _lake_warp: FastNoiseLite
 var _upland: FastNoiseLite
 var _ridge_warp: FastNoiseLite
+# 山体（大尺度隆起）、脊线场（单八度 simplex，|n| 折叠成连续脊线）、支脊/冲沟细节
+var _massif: FastNoiseLite
 var _ridge_main: FastNoiseLite
 var _ridge_fine: FastNoiseLite
 
@@ -38,10 +40,16 @@ func _init() -> void:
 			FastNoiseLite.FRACTAL_FBM, 3, 0.50, 2.0)
 	_ridge_warp = _make_noise(6301, 0.00115, FastNoiseLite.TYPE_SIMPLEX_SMOOTH,
 			FastNoiseLite.FRACTAL_FBM, 2, 0.5, 2.0)
-	_ridge_main = _make_noise(7701, 0.00142, FastNoiseLite.TYPE_SIMPLEX,
-			FastNoiseLite.FRACTAL_RIDGED, 5, 0.50, 2.0)
-	_ridge_fine = _make_noise(7702, 0.0039, FastNoiseLite.TYPE_SIMPLEX,
-			FastNoiseLite.FRACTAL_RIDGED, 3, 0.48, 2.0)
+	# 山体：3 个八度的平滑 fBm（约 1 km 尺度），决定一座座山体的体量。
+	_massif = _make_noise(7703, 0.00095, FastNoiseLite.TYPE_SIMPLEX_SMOOTH,
+			FastNoiseLite.FRACTAL_FBM, 3, 0.45, 2.0)
+	# 脊线场：单八度平滑 simplex（不叠加 ridged 分形，避免每个八度都在山尖叠一根针），
+	# 在高度函数里做 1 - |n| 折叠得到连续、分叉的脊线网络。
+	_ridge_main = _make_noise(7701, 0.00112, FastNoiseLite.TYPE_SIMPLEX_SMOOTH,
+			FastNoiseLite.FRACTAL_NONE, 1, 0.5, 2.0)
+	# 支脊/冲沟细节：幅度很小、频率适中的平滑噪声，只在脊线附近加权，不制造尖刺。
+	_ridge_fine = _make_noise(7702, 0.0034, FastNoiseLite.TYPE_SIMPLEX_SMOOTH,
+			FastNoiseLite.FRACTAL_FBM, 2, 0.45, 2.0)
 
 
 func _make_noise(noise_seed: int, frequency: float, noise_type: int, fractal_type: int,
@@ -99,8 +107,19 @@ func _lake_signed_distance(x: float, z: float) -> float:
 
 
 ## 环绕山谷的群山。r 为归一化椭圆半径（东西略宽）。
-## 结构：宽缓山脚（foot）× 方位调制（北高南低）× 大尺度隆起（upland）
-##       × 域扭曲后的脊状多重分形（ridge），让山势有主峰、垭口与余脉，而不是一圈等高的墙。
+## 结构：宽缓山脚（foot）× 方位调制（北高南低）× 大尺度隆起（uplift）× 山体（massif）× 脊线场。
+##
+## 算法说明（为什么不是 ridged multifractal 直接当高度）：
+##   旧实现用 5 个八度的 ridged 分形 × pow(ridge, 1.35)，每个八度的 |n| 折叠在峰顶叠加一层尖角，
+##   再乘指数放大峰顶对比，结果是一排针状尖刺（山尖又细又高、互不相连）。
+##   现在的做法参考主流程地形生成（分层噪声 + 地形剖面控制）：
+##   1) massif：3 个八度的平滑 fBm（约 1 km 尺度）给出浑圆的大山体；
+##   2) 脊线场：单八度平滑 simplex 做 1 - |n| 折叠，n ≈ 0 的等值线成为连续、分叉的脊线网络，
+##      经低频域扭曲后形成有主脊、支脊、鞍部的山系；
+##   3) 脊线剖面用 pow(ridge, 0.72) 把峰顶“摊宽”（幂次 < 1：顶部变缓、鞍部变陡），
+##      再经 smoothstep 饱和，得到圆顶/金字塔式的山峰而不是针尖；
+##   4) 支脊/冲沟（二级 |n| 折叠）与表面起伏只在脊线附近加权、幅度受限，不产生新的尖刺。
+##   高度与水平尺度保持约 0.5–0.8 的纵横比（300–450 m 高的山体底座宽 500–900 m）。
 func _mountain_height(x: float, z: float) -> float:
 	var rx := x * 0.80
 	var rz := z + 10.0
@@ -119,32 +138,51 @@ func _mountain_height(x: float, z: float) -> float:
 	var south_calm := 1.0 - 0.50 * _smoothstep(0.10, 0.90, dirz)
 	var sector := angular * north_boost * south_calm
 
-	# 温和的域扭曲：让山脊弯曲错位，但不过分扭曲成密集的竖向沟槽。
+	# 温和的域扭曲：让山脊与山体弯曲错位，但不过分扭曲成密集的竖向沟槽。
 	var warp_x := _ridge_warp.get_noise_2d(x, z) \
 			+ 0.25 * _ridge_warp.get_noise_2d(x * 2.2 + 37.0, z * 2.2 - 19.0)
 	var warp_z := _ridge_warp.get_noise_2d(x + 211.0, z - 67.0) \
 			+ 0.25 * _ridge_warp.get_noise_2d(x * 2.2 - 53.0, z * 2.2 + 29.0)
-	var qx := x + warp_x * 62.0
-	var qz := z + warp_z * 62.0
+	var qx := x + warp_x * 74.0
+	var qz := z + warp_z * 74.0
 
-	# 主脊噪声整形到 0..1，再用大尺度隆起决定各段山脉的体量与高度。
-	var ridge_raw := clampf(_ridge_main.get_noise_2d(qx, qz) * 0.5 + 0.5, 0.0, 1.0)
-	var ridge := _smoothstep(0.18, 0.92, ridge_raw)
-	ridge = pow(ridge, 1.35)
-	var fine := clampf(_ridge_fine.get_noise_2d(qx, qz) * 0.5 + 0.5, 0.0, 1.0)
 	var uplift := clampf(_upland.get_noise_2d(x * 0.9 + 140.0, z * 0.9 - 70.0) * 0.5 + 0.5, 0.0, 1.0)
 	var uplift_tall := _smoothstep(0.28, 0.78, uplift)
 
-	# 宽山脚：约从 r=430 开始抬升，到 r≈960 达到主体高度。
-	var foot := _smoothstep(430.0, 960.0, r)
-	var ridge_amp := 0.30 + 0.70 * uplift_tall
-	var peaks := 34.0 + 255.0 * ridge * ridge_amp + 52.0 * uplift_tall
-	peaks += (fine - 0.45) * 22.0 * ridge_amp
-	var body := 0.72 + 0.36 * uplift
-	var massif := foot * sector * peaks * body
+	# 1) 山体：大尺度、圆润的“一座座山”。
+	var massif_n := clampf(_massif.get_noise_2d(qx, qz) * 0.5 + 0.5, 0.0, 1.0)
+	var massif := _smoothstep(0.10, 0.86, massif_n)
+
+	# 2) 脊线场：单八度场折叠，n≈0 的走向成脊；pow<1 把脊顶摊宽成圆顶/金字塔形。
+	var ridge_fold := 1.0 - absf(_ridge_main.get_noise_2d(qx, qz))
+	var ridge := _smoothstep(0.30, 1.0, pow(clampf(ridge_fold, 0.0, 1.0), 0.72))
+
+	# 3) 支脊 / 冲沟：二级折叠（约 300 m 波长），在主峰与脊线附近出现岩肋与沟槽，
+	#    幅度与波长之比控制在 ~0.1–0.2（斜率约 10°–25°），只增加“山味”，不制造尖刺。
+	var spur_fold := 1.0 - absf(_ridge_fine.get_noise_2d(qx * 0.92 + 31.0, qz * 0.92 - 17.0))
+	var spur := pow(clampf(spur_fold, 0.0, 1.0), 0.85)
+	var steep_bias := 0.30 + 0.70 * ridge
+
+	# 4) 细肋（约 150 m 波长）：很小的幅度，给雪面/岩面一点骨架起伏。
+	var rib_fold := 1.0 - absf(_ridge_fine.get_noise_2d(qx * 1.85 - 71.0, qz * 1.85 + 43.0))
+	var rib := rib_fold * rib_fold
+
+	# 5) 圆润的表面起伏（非 ridged）。
+	var swell := _massif.get_noise_2d(x * 1.9 - 53.0, z * 1.9 + 29.0)
+
+	# 宽山脚：约从 r=430 开始抬升，到 r≈1080 达到主体高度（比旧版更缓，山脚更像山）。
+	var foot := _smoothstep(430.0, 1080.0, r)
+	var massif_h := 46.0 + 168.0 * massif * (0.52 + 0.48 * uplift_tall)
+	var ridge_h := (34.0 + 140.0 * uplift_tall) * ridge
+	# 支脊幅度随海拔/脊线加权：低处平缓，主峰与山脊两侧才有 20–60 m 的岩肋沟槽。
+	var spur_h := (18.0 + 46.0 * uplift_tall) * spur * steep_bias
+	var rib_h := (3.0 + 13.0 * uplift_tall) * rib * steep_bias
+	var swell_h := 10.0 * swell * ridge
+	var peaks := maxf(massif_h + ridge_h + spur_h + rib_h + swell_h, 4.0)
+	var massif_total := foot * sector * peaks
 	# 地图外缘略微抬起，避免远处出现洼口露出世界边界。
-	massif += _smoothstep(980.0, 1400.0, r) * 36.0 * sector
-	return maxf(massif, 0.0)
+	massif_total += _smoothstep(980.0, 1400.0, r) * 36.0 * sector
+	return maxf(massif_total, 0.0)
 
 
 ## 生成地形网格。返回：mesh、heights、resolution、cell_size、min_height、max_height、build_ms。
